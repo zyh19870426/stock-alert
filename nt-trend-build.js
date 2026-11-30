@@ -195,6 +195,19 @@ function md5ish(s) { return String(s).length + ':' + String(s).slice(0, 24); }
   }
   if (emptyDays.length) log('   ⚠ ' + emptyDays.length + ' 天无披露数据（未开盘/未披露），用前值填充');
 
+  /* ★2026-11-30 提前到 21:10 后的硬闸：最新交易日若当日份额未披露，
+     直接 ffill 会把前一日份额写成"当日 0 净申赎"的假信号。
+     增量模式下若末日既无新拉数据也无档案数据 ⇒ 跳过写出，保留旧档案（等次日补）。 */
+  if (!FULL) {
+    const lastDay = dates[dates.length - 1];
+    const fetchedHit = fetched[lastDay] && Object.keys(fetched[lastDay]).length > 0;
+    const knownHit = knownMap[lastDay] && Object.keys(knownMap[lastDay]).length > 0;
+    if (!fetchedHit && !knownHit) {
+      log('⚠ 最新交易日 ' + lastDay + ' 当日份额未披露，拒绝用前值填充冒充当日净申赎 → 跳过写出，保留既有档案');
+      process.exit(0);
+    }
+  }
+
   /* ---- 4. 合成份额矩阵（缺失 ffill） ---- */
   const shares = {}; ETFS.forEach(e => shares[e.code] = []);
   let fillCount = 0, nullCount = 0;
