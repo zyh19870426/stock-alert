@@ -145,8 +145,10 @@ const TIER_RANGE = { sz50: [0, 50], hs300: [0, 300], zz500: [300, 800], zz1000: 
     etfs: etfDetail
   };
   const txt = JSON.stringify(out);
-  fs.writeFileSync(OUT_CONSOLE, txt);
+  // 先写脚本同目录（云端 = 仓库根，恒存在）；本地存在 ../stock-alert-console 时顺带写一份。
+  // ★云端曾因先写 OUT_CONSOLE（../stock-alert-console 不存在）抛 ENOENT，整步失败导致数据永不提交。
   fs.writeFileSync(OUT_CLOUD, txt);
+  if (fs.existsSync(path.dirname(OUT_CONSOLE))) fs.writeFileSync(OUT_CONSOLE, txt);
   console.log('生成 nt-sector.json', txt.length + 'B', 'asOf', asOf, '板块', boards.length);
   console.log('Top10 板块:', boards.slice(0, 10).map(function (b) { return b.name + ' ' + b.pct + '%'; }).join(' | '));
   console.log('Top5 个股:', topStocks.slice(0, 5).map(function (s) { return s.name + ' ' + s.amt + '亿'; }).join(' | '));
