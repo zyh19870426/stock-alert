@@ -24,7 +24,14 @@
   'use strict';
 
   var DEFAULT_REPO = 'zyh19870426/stock-alert';
-  var TIMEOUT_MS = 12000;
+  /* 单源超时。★2026-12-01 实测（国内网络，headless Chrome 直连）：
+     raw.githubusercontent.com 8 秒内无任何响应（挂死），jsDelivr 184ms、同域 101ms。
+     原先 12s 且 Promise.all 等全部源 ⇒ 首屏白屏 12 秒。现改为「谁先到谁先渲染」
+     （见 load 的 emit + 页面侧 watch），8s 只是兜底上限，不影响首屏速度。 */
+  var TIMEOUT_MS = 8000;
+  /* 探针超时：必须比取数更短。原先 fetchStampOne 是裸 fetch，没有超时，
+     raw 挂死时 fetchStamp 永不 resolve ⇒ 两页状态行永久停在「正在检查…」。 */
+  var STAMP_TIMEOUT = 4000;
   /* 陈旧阈值：asOf 落后今天超过 4 个自然日才标红。
      取 4 而非 3 的理由：周五数据在周一白天刚好落后 4 天属正常（当晚才出），
      写 3 会在每周一上午误报；周二 5 天才真异常。 */
@@ -32,11 +39,30 @@
 
   var repo = DEFAULT_REPO;
   var inflight = {};        /* name -> Promise，单例复用 */
+  var watchers = {};        /* name -> [fn]，每份数据「第一份可用副本到达」时广播 */
   var _fetch = null;        /* 测试注入用 */
 
   function init(r) { if (r) repo = r; return api; }
   function setFetch(fn) { _fetch = fn; }
   function reset() { inflight = {}; }
+  function resetAll() { inflight = {}; watchers = {}; }
+
+  /* 订阅一份数据：任何一源拿到可用的、且 generatedAt 比已广播更新的副本就回调。
+     存在的理由（2026-12-01）：三源并发里 raw 在国内会挂死 8 秒，若等 Promise.all
+     才渲染，用户白屏 8-12 秒；而同一份文件的同域副本 101ms 就到了。改成「到一份画一次」，
+     首屏从 12s 降到 ~0.1s，云端更新的数据后到会再画一次覆盖。 */
+  function watch(name, fn) {
+    (watchers[name] = watchers[name] || []).push(fn);
+    return function () {
+      var a = watchers[name] || [];
+      var i = a.indexOf(fn);
+      if (i >= 0) a.splice(i, 1);
+    };
+  }
+  function emit(name, d) {
+    var a = watchers[name] || [];
+    for (var i = 0; i < a.length; i++) { try { a[i](d); } catch (e) {} }
+  }
 
   function req(url, ms) {
     var f = _fetch || (typeof fetch === 'function' ? fetch : null);
@@ -92,10 +118,24 @@
      各卡再按自己需要的字段二次校验。 */
   function load(name, okFn, force) {
     if (!force && inflight[name]) return inflight[name];
-    var p = Promise.all(srcs(name).map(function (u) { return req(u); })).then(function (all) {
-      var best = pickLatest(all, okFn);
-      if (!best) { delete inflight[name]; return null; }
-      return best;
+    var p = new Promise(function (resolve) {
+      var list = srcs(name), left = list.length, best = null, bk = '', emitted = null;
+      list.forEach(function (u) {
+        req(u).then(function (d) {
+          if (d && (!okFn || okFn(d))) {
+            var k = genOf(d) || '';
+            if (best === null || k > bk) {
+              best = d; bk = k;
+              /* 只在「这份比已经画过的更新」时广播，避免同域+CDN 同版本重复重绘 */
+              if (k !== emitted) { emitted = k; emit(name, d); }
+            }
+          }
+          if (--left === 0) {
+            if (!best) { delete inflight[name]; resolve(null); }
+            else resolve(best);
+          }
+        });
+      });
     });
     inflight[name] = p;
     return p;
@@ -104,11 +144,16 @@
   function fetchStampOne(u) {
     var f = _fetch || (typeof fetch === 'function' ? fetch : null);
     if (!f) return Promise.resolve(null);
-    return f(u, { cache: 'no-store' }).then(function (r) {
-      if (r.status === 404) return { __pending: true };
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).catch(function () { return null; });
+    return new Promise(function (res) {
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; res(null); } }, STAMP_TIMEOUT);
+      f(u, { cache: 'no-store' }).then(function (r) {
+        if (r.status === 404) return { __pending: true };
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (d) { if (!done) { done = true; clearTimeout(t); res(d || null); } })
+        .catch(function () { if (!done) { done = true; clearTimeout(t); res(null); } });
+    });
   }
 
   /* 探针：两源并发取 generatedAt 最大。404 且无有效 stamp ⇒ {__pending:true}（等待，不退避）；
@@ -160,6 +205,7 @@
   var api = {
     init: init, setFetch: setFetch, reset: reset, srcs: srcs, stampSrcs: stampSrcs,
     req: req, pickLatest: pickLatest, genOf: genOf, load: load, fetchStamp: fetchStamp,
+    watch: watch, resetAll: resetAll,
     staleDays: staleDays, isStale: isStale, staleMsg: staleMsg, stampMsg: stampMsg,
     STALE_LIMIT: STALE_LIMIT, TIMEOUT_MS: TIMEOUT_MS,
     get repo() { return repo; }
