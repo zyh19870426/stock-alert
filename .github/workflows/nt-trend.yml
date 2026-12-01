@@ -66,6 +66,7 @@ jobs:
           elif [ -n "$LATEST" ] && [[ "$LATEST" > "$ASOF" ]]; then NEED=1
           fi
           echo "NEED_BUILD=$NEED" >> "$GITHUB_ENV"
+          echo "SSE_LATEST=$LATEST" >> "$GITHUB_ENV"
           if [ "$NEED" = "1" ]; then echo "→ 有新披露日，开始构建"; else echo "→ 已是最新或尚未披露，本次跳过（等下一次 cron）"; fi
 
       # 首次运行（仓库里还没有 nt-trend.json）走全量建库；之后每次只补缺失日 + 重拉最近 10 日
@@ -106,24 +107,44 @@ jobs:
             console.log("数据末日", asOf, "| 交易日数", n, "| 距今天", age.toFixed(1), "天");
             console.log("末日篮子份额", d.basket.shares[n-1], "亿份 | 当日净申赎", d.basket.flow[n-1], "亿");
             if(!(n>200)){console.error("FAIL: 历史长度不足 "+n);process.exit(1)}
-            if(age>5){console.error("FAIL: 数据陈旧，交易所份额可能未披露");process.exit(1)}
+            /* ★2026-12-01：主判据改为「上交所已披露的日期 > 档案末日」——语义精确且节假日免疫
+               （交易所不披露的日子不会误报）。原判据 age>5 要等到周五数据停到周六才红，太松：
+               11-27 停到 12-01 只有 4 天，明明两天没更新却全程绿灯。 */
+            const sseL=process.env.SSE_LATEST||"";
+            if(sseL && asOf && sseL>asOf){console.error("FAIL: 上交所已披露 "+sseL+"，档案仍停在 "+asOf+"（构建未成功）");process.exit(1)}
+            if(age>7){console.error("FAIL: 数据陈旧 "+age.toFixed(1)+" 天（份额可能长期未披露）");process.exit(1)}
           '
 
       # 轻量探针：页面每 5 分钟只拉这个文件（~120B），generatedAt 变了才拉完整 nt-trend.json。
-      # 只打 jsDelivr 静态文件，不碰上交所/新浪接口，无封禁风险。
+      # 只打 GitHub 静态文件（raw/jsDelivr），不碰上交所/新浪接口，无封禁风险。
+      #
+      # ★2026-12-01 改为 always() 并在 stamp 里写入 sseLatest —— 这是「失败可观测」的关键：
+      #   11-28 / 11-30 连续两次 failure 无人发现，真因就是失败后没有任何落到用户能看到的地方。
+      #   sseLatest = 上交所已披露的最新日（Wait 步骤已经探到，零额外请求）。写进 stamp 后，
+      #   页面只要发现 sseLatest > asOf 就能断定「已有新披露但构建没成功」，当天报警，
+      #   不必再等「落后 4 个自然日」的宽松阈值。构建失败时本步骤照样跑（读到的是旧档案），
+      #   正好把不一致暴露出去。
       - name: Build stamp
+        if: always()
         run: |
           node -e '
             const fs=require("fs");
-            const d=JSON.parse(fs.readFileSync("nt-trend.json","utf8"));
-            const stamp={generatedAt:d.meta.generatedAt, asOf:d.meta.asOf, days:d.dates.length};
+            let d=null;
+            try{ d=JSON.parse(fs.readFileSync("nt-trend.json","utf8")); }catch(e){ console.error("读不到 nt-trend.json（首次或构建失败），stamp 只写 sseLatest"); }
+            const stamp = (d&&d.meta&&d.dates) ? {generatedAt:d.meta.generatedAt, asOf:d.meta.asOf, days:d.dates.length} : {};
+            const sse=process.env.SSE_LATEST||"";
+            if(sse) stamp.sseLatest=sse;
+            if(!Object.keys(stamp).length){ console.error("FAIL: stamp 无任何字段，跳过写出以免覆盖有效 stamp"); process.exit(0); }
             fs.writeFileSync("nt-stamp.json", JSON.stringify(stamp));
             console.log("stamp", JSON.stringify(stamp));
           '
 
+      # ★always()：构建失败时 stamp 依然要提交（sseLatest 更新），否则页面看不到「有新披露但没构建」。
+      # 用逐文件 [ -f ] 守卫：失败场景下某些产物可能根本没生成，git add 一个不存在的路径会 fatal。
       - name: Commit data
+        if: always()
         run: |
-          git add nt-trend.json nt-sector.json nt-stamp.json
+          for f in nt-trend.json nt-sector.json nt-stamp.json; do [ -f "$f" ] && git add "$f"; done
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -135,6 +156,7 @@ jobs:
           fi
 
       - name: Purge jsDelivr cache
+        if: always()
         run: |
           for f in nt-trend.json nt-sector.json nt-stamp.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
