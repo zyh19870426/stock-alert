@@ -84,6 +84,42 @@ function dstr(off) {
 
 ;(async() => {
   const t0 = Date.now()
+
+  /* ---------- 0. 三道闸门（2026-12-02 加，防止写出「假当天」数据） ----------
+   * 这个脚本现在被 hourly workflow 每小时调一次，所以必须自己判断该不该算：
+   *   A. 非交易日（周末/节假日）→ 快照是上一交易日的收盘，写进去会变成「今天」的假数据
+   *   B. 当天还没收盘（北京 < 15:05）→ 盘中快照会写出 zt=50 这种半场数字，收盘变成 87
+   *   C. 当天已经算过（signal.date 已 = 今天且生成于收盘后）→ 幂等跳过，避免每小时重复提交
+   * 需要盘中/回溯强制算：ESP_SIGNAL_FORCE=1
+   * 判定用 trade-day.js（唯一真源），拿不到状态时 fail-open 继续算（宁可多跑，不漏当天）。 */
+  const FORCE = process.env.ESP_SIGNAL_FORCE === '1'
+  if (!FORCE) {
+    const TD = require('./trade-day.js')
+    let g = null
+    try { g = await TD.gate() } catch (e) { console.log('交易日判定失败（fail-open）:', e.message) }
+    if (g && g.isTrading === false) {
+      console.log('非交易日（' + TD.describe(g) + '），跳过，不写盘')
+      return
+    }
+    const bj = new Date(Date.now() + 8 * 3600 * 1000)
+    const hhmm = bj.getUTCHours() * 60 + bj.getUTCMinutes()
+    if (hhmm < 15 * 60 + 5) {
+      console.log('尚未收盘（北京 ' + bj.toISOString().slice(11, 16) + '），跳过')
+      return
+    }
+    try {
+      const prev = JSON.parse(fs.readFileSync(OUT, 'utf8'))
+      if (prev && prev.date === dstr(0) && prev.generatedAt) {
+        const pg = new Date(new Date(prev.generatedAt).getTime() + 8 * 3600 * 1000)
+        const pgMin = pg.getUTCHours() * 60 + pg.getUTCMinutes()
+        if (pgMin >= 15 * 60 + 5) {
+          console.log('今日 ' + prev.date + ' 已于 ' + pg.toISOString().slice(11, 16) + ' 构建过，跳过')
+          return
+        }
+      }
+    } catch (e) { /* 没有旧文件 = 首次，继续 */ }
+  }
+
   /* ---------- 1. 全市场快照（东财 clist，价格单位：分） ---------- */
   const r = await em.clistAll('m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23',
     'f2,f3,f5,f6,f12,f14,f15,f16,f17,f18')

@@ -58,10 +58,20 @@ jobs:
             if(s.checkOk===false){ console.error("WARN: 本次未能核对上交所披露状态："+(s.checkErr||"未知")); }
           '
 
+      # ★2026-12-02 新增：ESP-V1 云端信号（espv1-daily 页面的兜底数据）也内联到这里。
+      #   原因同 nt-trend：不赌它自己的 schedule（本仓 schedule 实测会晚 4.5~14.5 小时执行，
+      #   而 espv1-signal.yml 只有两个固定时点，一旦被推迟就会错过当天）。
+      #   脚本 build-espv1-signal.js 自带三道闸门：①非交易日跳过 ②北京 15:05 前跳过
+      #   ③当天已算过跳过。所以每小时跑一次，只有收盘后第一次真算（约 5s），其余 1s 退出。
+      - name: Build ESP-V1 signal（收盘后，脚本自带闸门）
+        continue-on-error: true
+        run: |
+          node build-espv1-signal.js || echo "::warning::ESP-V1 信号构建失败（不影响 nt-trend，但页面当天会缺云端兜底）"
+
       - name: Commit data
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json; do [ -f "$f" ] && git add "$f"; done
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then
             echo "数据无变化"
             exit 0
@@ -86,7 +96,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json; do
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
             echo "purged $f"
           done
