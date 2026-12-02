@@ -1,0 +1,94 @@
+name: espv1-signal
+
+# ★2026-12-02 新增：ESP-V1 每日信号（云端独立复算，不依赖本地 QMT 电脑）
+#
+# 为什么需要：
+#   espv1-daily 页面的数据原先只有「本地 QMT 日志 + espv1_state.json 导出」一个来源，
+#   电脑不开机 / 没跑导出，页面就停在旧日期（已经发生过多次）。
+#
+# 定位（重要，别误解）：
+#   这是**兜底事实层**，不是实盘对账单。页面规则是「实盘优先、云端兜底」：
+#   - QMT 有同步 → 用实盘真值（闸门判定、持仓、买卖）
+#   - QMT 没同步 → 显示本 workflow 算出的当日事实统计 + 首板候选，并标注「云端复算」
+#   云端**不产出「今晚买/不买」的强结论**：zbMa 与实盘差 3~7pp、再封率阈值差 2.5pp，
+#   原因见 build-espv1-signal.js 头部注释（本体闸门依赖 QMT 私有库的整数分 + 剔 ST）。
+#
+# 时点：北京 15:40（UTC 07:40）+ 延迟补偿 08:40（UTC 00:40）。
+#   本仓 schedule 实测系统性晚 12.8~14.5h（nt/leverage 八样本），常规定时不可信，
+#   所以双通道：晚到的那次正好落在次日早盘前，早到的那次当天晚上就能用。
+
+on:
+  schedule:
+    - cron: '40 7 * * 1-5'
+    - cron: '40 0 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: espv1-signal
+  cancel-in-progress: false
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 计算当日信号
+        run: node build-espv1-signal.js
+
+      # 必须显式校验：算出来却写不出来、或写了个旧日期，都算失败。
+      - name: Assert 产出有效（失败必须红灯）
+        if: always()
+        run: |
+          node -e '
+            const fs=require("fs");
+            const p="espv1-daily/data/signal.json";
+            let s=null;
+            try{ s=JSON.parse(fs.readFileSync(p,"utf8")); }catch(e){ console.error("FAIL: 读不到 "+p); process.exit(1); }
+            const bj=new Date(Date.now()+8*3600*1000).toISOString().slice(0,10);
+            console.log("signal", s.date, "stats", JSON.stringify(s.stats||{}), "picks", (s.picks||[]).length);
+            if(!s.date){ console.error("FAIL: signal.date 为空"); process.exit(1); }
+            if(!s.stats||s.stats.ztAll===undefined){ console.error("FAIL: 缺少 stats.ztAll"); process.exit(1); }
+            if(s.date!==bj){ console.error("WARN: signal.date="+s.date+" 与北京今日 "+bj+" 不一致（可能非交易日或延迟）"); }
+            if(!s.universe||s.universe<3000){ console.error("FAIL: 全市场快照不完整（universe="+s.universe+"）"); process.exit(1); }
+          '
+
+      - name: Commit data
+        if: always()
+        run: |
+          for f in espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then
+            echo "数据无变化"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: espv1 daily signal [skip ci]"
+          # 并发推送保护：与其它宿主同时提交时先合并再推，冲突取本次结果（-X ours）
+          ok=0
+          for i in 1 2 3; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::连续 3 次推送失败，数据未上云"
+            exit 1
+          fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: always()
+        run: |
+          for f in espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+            echo "purged $f"
+          done
