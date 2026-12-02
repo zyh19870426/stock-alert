@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: write        # ★ 兜底触发 nt-trend 需要（见文末 Ensure 步骤）
 
 concurrency:
   group: leverage-history-daily
@@ -73,3 +74,12 @@ jobs:
         run: |
           curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/leverage-history.json" || true
           echo "purged leverage-history.json"
+
+      # ★兜底触发 nt-trend（2026-12-02 新增）
+      # nt-trend 自己的 cron 从未被 GitHub 触发过（11-28 至今 0 次 schedule），数据会静默停更。
+      # 这里寄生探一次上交所披露日，发现比档案新就远程 dispatch。幂等 + continue-on-error。
+      - name: Ensure nt-trend 不落后（探测到新披露则远程触发）
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node nt-trend-ensure.js

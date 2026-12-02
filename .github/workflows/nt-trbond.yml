@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: write
+  actions: write        # ★ 兜底触发 nt-trend 需要（见文末 Ensure 步骤）
 
 concurrency:
   group: nt-trbond-daily
@@ -101,3 +102,15 @@ jobs:
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
             echo "purged $f"
           done
+
+      # ★兜底触发 nt-trend（2026-12-02 新增）
+      # 背景：nt-trend-daily 自 11-28 建立后，schedule **一次都没被 GitHub 触发过**（同仓另外 12 个
+      # workflow 的 schedule 全部正常），数据静默停在 11-30，页面看着像"没更新"且无任何报错。
+      # 查不出 GitHub 内部调度原因 ⇒ 改成寄生触发：挂在已证明能触发的本任务里，顺带探一次上交所
+      # 披露日，发现比 nt-trend 档案新就远程 dispatch 一次。nt-trend 自身幂等（Wait 步骤无新披露即退出），
+      # 且 continue-on-error ⇒ 这一段永远不会影响本任务的成功与否。
+      - name: Ensure nt-trend 不落后（探测到新披露则远程触发）
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node nt-trend-ensure.js
