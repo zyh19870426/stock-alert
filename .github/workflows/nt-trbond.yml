@@ -93,8 +93,22 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "chore: update nt/tr-bond data [skip ci]"
-            git pull --rebase --autostash origin ${GITHUB_REF_NAME} || true
-            git push || (sleep 5 && git pull --rebase --autostash origin ${GITHUB_REF_NAME} && git push)
+            # ★并发推送保护（2026-12-02）：四个 workflow 会同时构建、提交同一批产物 JSON，
+            #   实测 09:47 两个运行撞车 ⇒ git push 被拒 ⇒ 这一步变红（数据其实已由另一条提交）。
+            #   原写法用 --rebase 重试是无效的：两个运行都改了 nt-trend.json，rebase 必冲突。
+            #   改为 merge + -X ours：冲突文件一律取本次刚构建出的结果，远端其它改动照常合并。
+            ok=0
+            for i in 1 2 3; do
+              if git push; then ok=1; break; fi
+              echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+              git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+              sleep $((i * 5))
+            done
+            if [ "$ok" != "1" ]; then
+              echo "::error::连续 3 次推送失败，数据未上云"
+              exit 1
+            fi
+            echo "push OK（第 $i 次尝试）"
           else
             echo "数据无变化"
           fi
