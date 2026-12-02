@@ -11,6 +11,11 @@
  * 口径（改这里前先读）：
  *   · 数据文件三源并发：同域（最快，需带 sharecode）→ jsDelivr（可能滞后 12h）→ raw.githubusercontent
  *     （ACAO:*，缓存约 5 分钟）。按各源自带的 generatedAt 取最大者，**不按响应先后**。
+ *   · 第四源「sha 通道」（2026-12-02 新增，治 12-01 事故）：jsDelivr 对 @main 缓存最长 12h，
+ *     且 purge 接口实测返回成功但内容不变 ⇒ 云端当晚写出新数据，页面要等半天。改为先问
+ *     api.github.com 拿 main 最新 commit sha（实测 875ms、可跨域、匿名 60 次/小时），
+ *     再取 cdn.jsdelivr.net/gh/<repo>@<sha>/<file> —— 该 URL 从未被请求过，无缓存、直连回源。
+ *     sha 本身缓存 60s，页面 5 分钟轮询一次 ⇒ 约 12 次/小时，远低于限额。
  *   · 探针只读 nt-stamp.json（约 120B），绝不轮询上交所/新浪原始接口 —— 避免被交易所/供应商封 IP。
  *   · 探针 404 = 云端尚未生成过 stamp（首次过渡期），属「等待」不是「失败」，不能进退避。
  *   · 同一份数据在页面内只拉一次（单例缓存），多张卡共享同一个 Promise。
@@ -36,6 +41,10 @@
      取 4 而非 3 的理由：周五数据在周一白天刚好落后 4 天属正常（当晚才出），
      写 3 会在每周一上午误报；周二 5 天才真异常。 */
   var STALE_LIMIT = 4;
+  /* sha 通道超时与缓存：取 sha 走 api.github.com（实测 875ms），给它 3s 够余量；
+     缓存 60s 防止同一次页面加载里探针与取数各问一次。 */
+  var SHA_TIMEOUT = 3000;
+  var SHA_TTL = 60000;
 
   var repo = DEFAULT_REPO;
   var inflight = {};        /* name -> Promise，单例复用 */
@@ -94,6 +103,35 @@
     ];
   }
 
+  var shaCache = { sha: '', t: 0 };
+  /* 取 main 最新 commit sha。失败/超时一律返回 ''（调用方当作「这条通道没有」跳过，不影响其他源）。 */
+  function commitSha(force) {
+    var now = Date.now();
+    if (!force && shaCache.sha && now - shaCache.t < SHA_TTL) return Promise.resolve(shaCache.sha);
+    var f = _fetch || (typeof fetch === 'function' ? fetch : null);
+    if (!f) return Promise.resolve('');
+    return new Promise(function (res) {
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; res(''); } }, SHA_TIMEOUT);
+      f('https://api.github.com/repos/' + repo + '/commits/main', { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (d) {
+        if (done) return;
+        done = true; clearTimeout(t);
+        var s = (d && d.sha) || '';
+        if (s) { shaCache.sha = s; shaCache.t = Date.now(); }
+        res(s);
+      }).catch(function () { if (!done) { done = true; clearTimeout(t); res(''); } });
+    });
+  }
+  /* sha 通道的 URL：拿不到 sha 就返回 null，表示该通道本次不可用。 */
+  function shaUrl(name) {
+    return commitSha().then(function (s) {
+      return s ? 'https://cdn.jsdelivr.net/gh/' + repo + '@' + s + '/' + name : null;
+    });
+  }
+
   function genOf(d) { return (d && d.meta && d.meta.generatedAt) || (d && d.generatedAt) || ''; }
 
   /* 按 generatedAt 取最大者。★不要写 ok.sort((a,b)=>b>a?-1:1) —— 那个比较方向是反的，
@@ -119,23 +157,24 @@
   function load(name, okFn, force) {
     if (!force && inflight[name]) return inflight[name];
     var p = new Promise(function (resolve) {
-      var list = srcs(name), left = list.length, best = null, bk = '', emitted = null;
-      list.forEach(function (u) {
-        req(u).then(function (d) {
-          if (d && (!okFn || okFn(d))) {
-            var k = genOf(d) || '';
-            if (best === null || k > bk) {
-              best = d; bk = k;
-              /* 只在「这份比已经画过的更新」时广播，避免同域+CDN 同版本重复重绘 */
-              if (k !== emitted) { emitted = k; emit(name, d); }
-            }
+      var list = srcs(name), left = list.length + 1, best = null, bk = '', emitted = null;
+      function handle(d) {
+        if (d && (!okFn || okFn(d))) {
+          var k = genOf(d) || '';
+          if (best === null || k > bk) {
+            best = d; bk = k;
+            /* 只在「这份比已经画过的更新」时广播，避免同域+CDN 同版本重复重绘 */
+            if (k !== emitted) { emitted = k; emit(name, d); }
           }
-          if (--left === 0) {
-            if (!best) { delete inflight[name]; resolve(null); }
-            else resolve(best);
-          }
-        });
-      });
+        }
+        if (--left === 0) {
+          if (!best) { delete inflight[name]; resolve(null); }
+          else resolve(best);
+        }
+      }
+      list.forEach(function (u) { req(u).then(handle); });
+      /* 第四源：拿到最新 sha 再取同名文件（绕过 @main 的 12h 缓存）。拿不到 sha 就直接算这一源已结束。 */
+      shaUrl(name).then(function (u) { return u ? req(u) : null; }).then(handle);
     });
     inflight[name] = p;
     return p;
@@ -156,15 +195,39 @@
     });
   }
 
-  /* 探针：两源并发取 generatedAt 最大。404 且无有效 stamp ⇒ {__pending:true}（等待，不退避）；
-     两源全挂 ⇒ 抛错（调用方走指数退避）。 */
+  /* 探针：三源并发（raw / CDN@main / CDN@最新sha）取 generatedAt 最大。
+     ★2026-12-02 修「状态行停在『正在检查…』」：原先 Promise.all 等全部源，
+       raw 在国内挂死 4s、sha 通道要串两跳（3s+4s）⇒ 状态行最长 7 秒才有结果。
+       现改为：**第一个有效 stamp 到达后再收 1.2 秒**（让同样快的源把更晚的版本送上），
+       然后立即返回其中的最大者；慢源不再阻塞。整体 5s 硬兜底。
+     404 且无有效 stamp ⇒ {__pending:true}（等待，不退避）；全挂 ⇒ 抛错（调用方走指数退避）。 */
   function fetchStamp() {
-    return Promise.all(stampSrcs().map(fetchStampOne)).then(function (a) {
-      var ok = [], pend = false;
-      a.forEach(function (x) { if (x && x.generatedAt) ok.push(x); else if (x && x.__pending) pend = true; });
-      if (ok.length) return pickLatest(ok, null, function (d) { return d.generatedAt; });
-      if (pend) return { __pending: true };
-      throw new Error('no stamp');
+    var jobs = stampSrcs().map(fetchStampOne);
+    /* sha 通道：@main 被缓存 12h 时，只有它能在当天拿到新 stamp。拿不到 sha 就不发起请求。 */
+    jobs.push(shaUrl('nt-stamp.json').then(function (u) { return u ? fetchStampOne(u) : null; }));
+    return new Promise(function (resolve, reject) {
+      var n = jobs.length, best = null, pend = false, settled = false, grace = null, hard = null;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        if (grace) clearTimeout(grace);
+        if (hard) clearTimeout(hard);
+        if (best) resolve(best);
+        else if (pend) resolve({ __pending: true });
+        else reject(new Error('no stamp'));
+      }
+      function got(x) {
+        if (settled) return;
+        if (x && x.generatedAt) {
+          if (!best || x.generatedAt > best.generatedAt) best = x;
+          /* 首份有效结果到达 ⇒ 再等 2.5s 收其他源（CDN@main 约 200ms、sha 通道命中 60s 缓存时约 1s），
+             然后定稿。raw 在国内挂死 4s 会被跳过；但它能通时也在 1s 内到，不影响取最大。 */
+          if (!grace) grace = setTimeout(finish, 2500);
+        } else if (x && x.__pending) pend = true;
+        if (--n === 0) finish();
+      }
+      jobs.forEach(function (p) { p.then(got, function () { got(null); }); });
+      hard = setTimeout(finish, 5000);
     });
   }
 
@@ -185,19 +248,61 @@
 
   /* 把 stamp 翻译成「页面该显示什么」，返回 {text, warn}。
    *
-   * 优先级（这是 2026-12-01 事故的核心教训）：
+   * 这段是整个监控台「不静默」的最后一道闸。四条判据按确定性排序：
    *   ① sseLatest > asOf —— 云端自己已经探到上交所新披露日，却没构建成功。
-   *      这是**当天就能确定**的失败证据，不必再等「落后 4 个自然日」的宽松阈值
+   *      这是**当天就能确定**的失败证据，不必等「落后 4 个自然日」
    *      （11-27 停到 12-01 只有 4 天，靠自然日阈值全程绿灯，事故拖了 3 天）。
-   *   ② 自然日陈旧（>STALE_LIMIT）—— 兜底，覆盖 sseLatest 缺失（老 stamp）或交易所休市。
-   *   ③ 正常。
-   * 正常时返回空 text，由调用方显示自己的「正常」文案。 */
+   *   ② lastOkAt 陈旧 —— 连续多久没成功问过上交所。checkedAt 每次都会刷新（哪怕问失败），
+   *      只看它会一路绿灯，所以必须单独看「上一次真的核对成功」是什么时候。
+   *   ③ checkedAt 陈旧 —— 整条链路多久没被任何人跑过（三个 workflow 全没调度 + 本机没开）。
+   *      这是 2026-12-02 那次「5 天 0 次触发」唯一能提前暴露的信号。
+   *   ④ 自然日陈旧 —— 兜底，覆盖老 stamp（没有上面这些字段）或交易所长期休市。
+   * 正常时返回空 text，由调用方显示自己的「正常」文案。
+   *
+   * 周末不判 ②③：周五晚跑完到周一之间本来就没有构建窗口，报了是噪音。 */
+  var LINK_LIMIT_H = 48;
+
+  function hoursSince(iso) {
+    if (!iso) return -1;
+    var t = new Date(iso).getTime();
+    if (isNaN(t)) return -1;
+    return (Date.now() - t) / 36e5;
+  }
+  function isWeekend() {
+    var d = new Date().getDay();
+    return d === 0 || d === 6;
+  }
+  function fmtAt(iso) {
+    if (!iso) return '未知';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '未知';
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
   function stampMsg(s) {
     if (!s) return { text: '', warn: false };
     var asOf = s.asOf || '';
+
+    /* ① 有新披露但没构建 —— 最确定的故障 */
     if (s.sseLatest && asOf && s.sseLatest > asOf) {
       return { text: '⚠ 上交所已披露 ' + s.sseLatest + '，云端仍停在 ' + asOf + '（构建未成功，等自动重试）', warn: true };
     }
+
+    if (!isWeekend()) {
+      /* ② 连续问不到上交所 */
+      var hOk = hoursSince(s.lastOkAt);
+      if (s.checkOk === false && hOk > LINK_LIMIT_H) {
+        return { text: '⚠ 已 ' + Math.round(hOk) + ' 小时没能核对上交所披露状态（' + (s.checkErr || '接口不可达') + '）· 数据截至 ' + asOf, warn: true };
+      }
+      /* ③ 没人跑过整条链路 */
+      var hChk = hoursSince(s.checkedAt);
+      if (hChk > LINK_LIMIT_H) {
+        return { text: '⚠ 数据链路已 ' + Math.round(hChk) + ' 小时未运行（云端定时没触发 · 本机也没开）· 数据截至 ' + asOf, warn: true };
+      }
+    }
+
+    /* ④ 自然日兜底 */
     var m = staleMsg(asOf);
     return m ? { text: m, warn: true } : { text: '', warn: false };
   }
@@ -205,9 +310,9 @@
   var api = {
     init: init, setFetch: setFetch, reset: reset, srcs: srcs, stampSrcs: stampSrcs,
     req: req, pickLatest: pickLatest, genOf: genOf, load: load, fetchStamp: fetchStamp,
-    watch: watch, resetAll: resetAll,
+    commitSha: commitSha, shaUrl: shaUrl, watch: watch, resetAll: resetAll,
     staleDays: staleDays, isStale: isStale, staleMsg: staleMsg, stampMsg: stampMsg,
-    STALE_LIMIT: STALE_LIMIT, TIMEOUT_MS: TIMEOUT_MS,
+    STALE_LIMIT: STALE_LIMIT, TIMEOUT_MS: TIMEOUT_MS, SHA_TTL: SHA_TTL,
     get repo() { return repo; }
   };
   return api;

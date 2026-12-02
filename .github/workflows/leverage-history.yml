@@ -58,8 +58,9 @@ jobs:
           '
 
       - name: Commit data
+        if: always()          # ★Build 失败也要提交：nt-trend 兜底产物要一起推上去
         run: |
-          git add leverage-history.json
+          for f in leverage-history.json nt-trend.json nt-sector.json nt-stamp.json; do [ -f "$f" ] && git add "$f"; done
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -72,15 +73,13 @@ jobs:
 
       - name: Purge jsDelivr cache
         run: |
-          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/leverage-history.json" || true
-          echo "purged leverage-history.json"
+          for f in leverage-history.json nt-trend.json nt-sector.json nt-stamp.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+            echo "purged $f"
+          done
 
-      # ★兜底触发 nt-trend（2026-12-02 新增）
-      # nt-trend 自己的 cron 从未被 GitHub 触发过（11-28 至今 0 次 schedule），数据会静默停更。
-      # 这里寄生探一次上交所披露日，发现比档案新就远程 dispatch。幂等 + continue-on-error。
-      - name: Ensure nt-trend 不落后（探测到新披露则远程触发）
-        if: always()          # ★前面的 build 步骤失败也必须跑：这正是最需要兜底的时刻
+      # ★兜底 nt-trend：不再远程 dispatch，直接内联构建（2026-12-02 重构，理由同 nt-trbond.yml）
+      - name: Sync nt-trend（内联，不依赖远程 dispatch）
+        if: always()          # ★前面的 build 失败也必须跑：这正是最需要兜底的时刻
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node nt-trend-ensure.js
+        run: node nt-trend-sync.js

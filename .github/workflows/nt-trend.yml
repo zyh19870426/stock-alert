@@ -46,73 +46,29 @@ jobs:
             echo "$code  <-  ${u:0:90}"
           done
 
-      # 探测上交所最新披露日，判断"是否有比档案更新的新数据"。
-      # ★判据用「最新披露日 > 档案 asOf」而非「== 北京今日」——
-      #   次日兜底时北京已跨日、披露日仍可能是昨天，用"==今日"会白等且漏补。
-      # ★取消 sleep 重试：改由高频 cron（每 30 分钟）反复试探，单次只花 1 个请求，
-      #   避免"没数据也占 30 分钟 + 大量重试请求"（既费额度又增加封禁风险）。
-      - name: Wait for SSE disclosure
-        run: |
-          ASOF=$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync("nt-trend.json","utf8")).meta.asOf||"")}catch(e){}')
-          OUT=$(curl -sS --max-time 20 -A 'Mozilla/5.0' -H 'Referer: http://www.sse.com.cn/' \
-            'https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L&isPagination=true&pageHelp.pageSize=1&pageHelp.pageNo=1' || true)
-          LATEST=$(printf '%s' "$OUT" | node -e '
-            let b="";process.stdin.on("data",d=>b+=d).on("end",()=>{
-              try{const j=JSON.parse(b);process.stdout.write((j.result&&j.result[0]&&j.result[0].STAT_DATE)||"")}
-              catch(e){process.stdout.write("")}})')
-          echo "上交所最新披露日 = ${LATEST:-无} / 档案末日 = ${ASOF:-无}"
-          NEED=0
-          if [ -z "$ASOF" ]; then NEED=1
-          elif [ -n "$LATEST" ] && [[ "$LATEST" > "$ASOF" ]]; then NEED=1
-          fi
-          echo "NEED_BUILD=$NEED" >> "$GITHUB_ENV"
-          echo "SSE_LATEST=$LATEST" >> "$GITHUB_ENV"
-          if [ "$NEED" = "1" ]; then echo "→ 有新披露日，开始构建"; else echo "→ 已是最新或尚未披露，本次跳过（等下一次 cron）"; fi
+      # ★2026-12-02 重构：整条「探测 → 构建份额 → 构建板块敞口 → 新鲜度校验 → 写 stamp」
+      #   全部收进 nt-trend-sync.js 一个入口。原因：本 workflow 自己的 schedule 从建立至今
+      #   0 次触发（GitHub 单 workflow 调度异常），只能靠别的任务带跑；而"带跑"若走远程
+      #   dispatch，又会引入权限/网络/再调度三个静默失败点。现在三个 workflow 共用同一个
+      #   脚本、各自内联执行，谁被调度到谁就把数据补齐。
+      - name: Sync 份额趋势 + 板块敞口（幂等）
+        if: always()                 # 前面 Preflight 万一以后改成硬失败，也不能跳过构建
+        continue-on-error: true      # 失败要红灯（下一步会显式报），但不能挡住 stamp / commit
+        run: node nt-trend-sync.js
 
-      # 首次运行（仓库里还没有 nt-trend.json）走全量建库；之后每次只补缺失日 + 重拉最近 10 日
-      # ★幂等：披露日未超过档案末日（已构建过）时跳过，三时点不重复重拉。
-      - name: Build 份额趋势
-        if: env.NEED_BUILD == '1'
-        run: |
-          if [ -f nt-trend.json ]; then
-            node nt-trend-build.js
-          else
-            echo "仓库内无历史档案，走全量建库"
-            node nt-trend-build.js --full
-          fi
-
-      # 国家队 ETF 篮子 → 行业板块隐含敞口（穿透估算，非官方披露）
-      # ★幂等：份额未更新时跳过（该脚本每次写新 generatedAt，重跑会造成假提交）。
-      - name: Build 板块敞口
-        if: env.NEED_BUILD == '1'
-        run: |
-          node nt-sector-build.js
-          node -e '
-            const fs=require("fs");
-            const d=JSON.parse(fs.readFileSync("nt-sector.json","utf8"));
-            console.log("板块敞口", d.meta.asOf, "板块数", d.boards.length, "合计", d.boards.reduce((s,b)=>s+b.pct,0).toFixed(1)+"%");
-            if(!(d.boards.length>50)){console.error("FAIL: 板块数不足");process.exit(1)}
-            if(d.meta.asOf!==JSON.parse(fs.readFileSync("nt-trend.json","utf8")).meta.asOf){console.error("FAIL: 板块敞口与份额数据日期不一致");process.exit(1)}
-          '
-
-      # 新鲜度硬校验：数据末日落后今天 >5 自然日即失败（覆盖周末 + 单日节假日），
-      # 防止交易所接口静默冻结、写入陈旧档案还显示绿色成功。
-      - name: Check freshness
+      # ★sync 用了 continue-on-error（要保证 stamp/commit 一定跑完），所以这里必须显式报红。
+      #   否则「构建失败但 workflow 全绿」= 静默失败，正是 11-28 那次拖了 3 天的原因。
+      - name: Assert 构建成功（失败必须红灯）
+        if: always()
         run: |
           node -e '
             const fs=require("fs");
-            const d=JSON.parse(fs.readFileSync("nt-trend.json","utf8"));
-            const asOf=d.meta.asOf, n=d.dates.length;
-            const age=(Date.now()-new Date(asOf+"T00:00:00Z"))/864e5;
-            console.log("数据末日", asOf, "| 交易日数", n, "| 距今天", age.toFixed(1), "天");
-            console.log("末日篮子份额", d.basket.shares[n-1], "亿份 | 当日净申赎", d.basket.flow[n-1], "亿");
-            if(!(n>200)){console.error("FAIL: 历史长度不足 "+n);process.exit(1)}
-            /* ★2026-12-01：主判据改为「上交所已披露的日期 > 档案末日」——语义精确且节假日免疫
-               （交易所不披露的日子不会误报）。原判据 age>5 要等到周五数据停到周六才红，太松：
-               11-27 停到 12-01 只有 4 天，明明两天没更新却全程绿灯。 */
-            const sseL=process.env.SSE_LATEST||"";
-            if(sseL && asOf && sseL>asOf){console.error("FAIL: 上交所已披露 "+sseL+"，档案仍停在 "+asOf+"（构建未成功）");process.exit(1)}
-            if(age>7){console.error("FAIL: 数据陈旧 "+age.toFixed(1)+" 天（份额可能长期未披露）");process.exit(1)}
+            let s={};
+            try{ s=JSON.parse(fs.readFileSync("nt-stamp.json","utf8")); }catch(e){ console.error("FAIL: 读不到 nt-stamp.json"); process.exit(1); }
+            console.log("stamp", JSON.stringify(s));
+            if(s.build==="fail"){ console.error("FAIL: 份额构建失败（上交所已披露 "+(s.sseLatest||"?")+"，档案停在 "+(s.asOf||"空")+"）"); process.exit(1); }
+            if(s.build==="sector-fail"){ console.error("FAIL: 板块敞口构建未通过校验"); process.exit(1); }
+            if(s.checkOk===false){ console.error("WARN: 本次未能核对上交所披露状态："+(s.checkErr||"未知")); }
           '
 
       # 轻量探针：页面每 5 分钟只拉这个文件（~120B），generatedAt 变了才拉完整 nt-trend.json。
@@ -124,21 +80,6 @@ jobs:
       #   页面只要发现 sseLatest > asOf 就能断定「已有新披露但构建没成功」，当天报警，
       #   不必再等「落后 4 个自然日」的宽松阈值。构建失败时本步骤照样跑（读到的是旧档案），
       #   正好把不一致暴露出去。
-      - name: Build stamp
-        if: always()
-        run: |
-          node -e '
-            const fs=require("fs");
-            let d=null;
-            try{ d=JSON.parse(fs.readFileSync("nt-trend.json","utf8")); }catch(e){ console.error("读不到 nt-trend.json（首次或构建失败），stamp 只写 sseLatest"); }
-            const stamp = (d&&d.meta&&d.dates) ? {generatedAt:d.meta.generatedAt, asOf:d.meta.asOf, days:d.dates.length} : {};
-            const sse=process.env.SSE_LATEST||"";
-            if(sse) stamp.sseLatest=sse;
-            if(!Object.keys(stamp).length){ console.error("FAIL: stamp 无任何字段，跳过写出以免覆盖有效 stamp"); process.exit(0); }
-            fs.writeFileSync("nt-stamp.json", JSON.stringify(stamp));
-            console.log("stamp", JSON.stringify(stamp));
-          '
-
       # ★always()：构建失败时 stamp 依然要提交（sseLatest 更新），否则页面看不到「有新披露但没构建」。
       # 用逐文件 [ -f ] 守卫：失败场景下某些产物可能根本没生成，git add 一个不存在的路径会 fatal。
       - name: Commit data

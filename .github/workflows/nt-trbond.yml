@@ -83,8 +83,10 @@ jobs:
           '
 
       - name: Commit data
+        if: always()          # ★Build 失败也要提交：nt-trend 兜底产物与 verify 的痕迹都在这
         run: |
-          git add nt-data.json nt-daily.json tr-bond-data.json
+          # 逐文件守卫：失败场景下某些产物可能根本没生成，git add 不存在的路径会 fatal 掉整个步骤
+          for f in nt-data.json nt-daily.json tr-bond-data.json nt-trend.json nt-sector.json nt-stamp.json; do [ -f "$f" ] && git add "$f"; done
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -98,20 +100,18 @@ jobs:
       # 清 jsDelivr 分支缓存（@main 约 12h）—— 否则前端的 jsDelivr 通道会长时间返回昨日旧档
       - name: Purge jsDelivr cache
         run: |
-          for f in nt-data.json nt-daily.json tr-bond-data.json; do
+          for f in nt-data.json nt-daily.json tr-bond-data.json nt-trend.json nt-sector.json nt-stamp.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
             echo "purged $f"
           done
 
-      # ★兜底触发 nt-trend（2026-12-02 新增）
-      # 背景：nt-trend-daily 自 11-28 建立后，schedule **一次都没被 GitHub 触发过**（同仓另外 12 个
-      # workflow 的 schedule 全部正常），数据静默停在 11-30，页面看着像"没更新"且无任何报错。
-      # 查不出 GitHub 内部调度原因 ⇒ 改成寄生触发：挂在已证明能触发的本任务里，顺带探一次上交所
-      # 披露日，发现比 nt-trend 档案新就远程 dispatch 一次。nt-trend 自身幂等（Wait 步骤无新披露即退出），
-      # 且 continue-on-error ⇒ 这一段永远不会影响本任务的成功与否。
-      - name: Ensure nt-trend 不落后（探测到新披露则远程触发）
-        if: always()          # ★前面的 build 步骤失败也必须跑：这正是最需要兜底的时刻
+      # ★兜底 nt-trend：不再远程 dispatch，直接内联构建（2026-12-02 重构）
+      # 第一版是"探测到新披露就 dispatch 另一个 workflow"，那条链路有 4 个静默失败点：
+      # 宿主没被调度 → 探测失败 → dispatch 权限/接口失败 → 目标没被调度。任一环断掉，
+      # 数据就静静停在旧日期且页面看不出来。现在改为直接调用同一个 sync 脚本，
+      # 谁被调度到谁就补齐，链路从 4 跳压到 1 跳。脚本幂等（已是最新则只花 1 个探测请求）。
+      # 产出的 nt-trend.json / nt-sector.json / nt-stamp.json 由上一步 Commit 一并提交。
+      - name: Sync nt-trend（内联，不依赖远程 dispatch）
+        if: always()          # ★前面的 build 失败也必须跑：这正是最需要兜底的时刻
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node nt-trend-ensure.js
+        run: node nt-trend-sync.js
