@@ -259,7 +259,19 @@ const dstr = ts => { const d = new Date(ts); return d.getFullYear() + '-' + Stri
        冻结问题只在沪市科创 ETF 上出现，深市这两只可安全兜底。仍带日期/异常闸防错。 */
     try {
       const r = await szseShare(e.code);
-      if (r.date && r.date !== dataDay) throw new Error('份额日期 ' + r.date + ' ≠ ' + dataDay);
+      /* ★2026-12-02 修「国家队数据静默停更」（nt-daily 停在 11-27，11-28/12-01 两次构建全 failure）：
+         深交所在**交易日盘前**就把「最新交易日」标成当天，而沪市仍给 T-1。
+         实测 12-02 08:53：深市 date=2026-12-02、沪市 STAT_DATE=2026-12-01 ⇒ 原先要求严格同日
+         ⇒ 抛错 ⇒ 走 push2test 兜底（海外出口不可达/本机也取不到）⇒ 10 只里缺 2 只 ⇒ 拒绝写盘。
+         盘前深市给的份额实质就是 T-1 收盘份额（盘前不可能有当日新份额），故允许 {dataDay, dataDay+1}，
+         并把实际日期打进日志，异常仍显式可见、不静默。 */
+      if (r.date && r.date !== dataDay) {
+        const nx = new Date(dataDay + 'T00:00:00Z');
+        nx.setUTCDate(nx.getUTCDate() + 1);
+        const nextDay = nx.toISOString().slice(0, 10);
+        if (r.date !== nextDay) throw new Error('份额日期 ' + r.date + ' ∉ {' + dataDay + ',' + nextDay + '}');
+        log('   ⚠ ' + e.code + ' 深市日期 ' + r.date + '（沪市 ' + dataDay + '，盘前标记当天）按同日口径采用');
+      }
       return { code: e.code, shares: r.shares, src: 'szse' };
     } catch (e1) {
       const j = await jget('https://push2test.eastmoney.com/api/qt/stock/get?secid=0.' + e.code +
