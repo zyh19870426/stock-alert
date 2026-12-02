@@ -110,6 +110,7 @@ jobs:
       # 披露日，发现比 nt-trend 档案新就远程 dispatch 一次。nt-trend 自身幂等（Wait 步骤无新披露即退出），
       # 且 continue-on-error ⇒ 这一段永远不会影响本任务的成功与否。
       - name: Ensure nt-trend 不落后（探测到新披露则远程触发）
+        if: always()          # ★前面的 build 步骤失败也必须跑：这正是最需要兜底的时刻
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
