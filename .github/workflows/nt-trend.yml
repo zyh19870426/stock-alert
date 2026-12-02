@@ -13,8 +13,11 @@ name: nt-trend-daily
 #   不按自然日判定，一律以数据自身的日期（asOf）为准，CI 延迟到次日也不会写错。
 on:
   schedule:
-    # 北京 20:10 起到次日 07:40，每 30 分钟一次；重叠部分由 concurrency + 幂等保证不重复构建。
-    - cron: '10,40 12-23 * * 1-5'
+    # ★2026-12-02：改为每小时一次（UTC 整点 = 北京时间整点）。
+    #   原为『北京 20:10~次日 07:40 每 30 分钟一次』，但本 workflow 的 schedule 至今 0 次触发，
+    #   加密频率并不能救。真正的小时级驱动放在 nt-hourly-sync.yml（轻量、只跑同步）。
+    #   这里保留整点，用于哪天 GitHub 调度恢复正常时自动接管。
+    - cron: '0 * * * 1-5'
   workflow_dispatch:
 
 permissions:

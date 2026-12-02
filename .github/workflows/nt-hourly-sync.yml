@@ -1,0 +1,89 @@
+name: nt-hourly-sync
+
+# ★2026-12-02 新增：国家队份额「小时级」驱动（唯一职责：把新披露的份额尽快补齐）
+#
+# 为什么单独一个文件，而不是给 nt-trend.yml 加密 cron：
+#   nt-trend.yml 本来就是「北京 20:10~次日 07:40 每 30 分钟一次」，5 天 0 次触发 ——
+#   它自己的 schedule 是坏的，加密频率没有意义。而 fng / nt-trbond / leverage-history
+#   三个宿主的 schedule 正常，但它们各自有重活（恐贪、股债、两融），不能按小时跑。
+#   于是拆出这个只有 4 个轻量步骤的 workflow：探测 → （需要时）构建 → 提交 → 清缓存。
+#
+# 时点：份额是 T 日盘后披露，实测可能晚到 T+1 上午。这里覆盖北京 18:00~次日 08:00 每小时一次
+#   （UTC 10-23 点 + 0 点 = 北京 18:00-23:00 与 00:00-08:00），共 15 次/天。
+#   无新披露时 nt-trend-sync.js 只发 1 个探测请求就退出（约 1 秒），成本可忽略。
+#
+# 与其它三个宿主不冲突：都调同一个幂等脚本，谁先跑到谁构建，后来者读到新 asOf 直接跳过。
+
+on:
+  schedule:
+    - cron: '0 10-23,0 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nt-hourly-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sync 份额趋势 + 板块敞口（幂等）
+        continue-on-error: true      # 失败要红灯（下一步显式报），但不能挡住 stamp / commit
+        run: node nt-trend-sync.js
+
+      # sync 用 continue-on-error 是为了保证 stamp/commit 一定跑完，所以这里必须显式报红，
+      # 否则又是「构建失败但全绿」的静默失败。
+      - name: Assert 构建成功（失败必须红灯）
+        if: always()
+        run: |
+          node -e '
+            const fs=require("fs");
+            let s={};
+            try{ s=JSON.parse(fs.readFileSync("nt-stamp.json","utf8")); }catch(e){ console.error("FAIL: 读不到 nt-stamp.json"); process.exit(1); }
+            console.log("stamp", JSON.stringify(s));
+            if(s.build==="fail"){ console.error("FAIL: 份额构建失败（上交所已披露 "+(s.sseLatest||"?")+"，档案停在 "+(s.asOf||"空")+"）"); process.exit(1); }
+            if(s.build==="sector-fail"){ console.error("FAIL: 板块敞口构建未通过校验"); process.exit(1); }
+            if(s.checkOk===false){ console.error("WARN: 本次未能核对上交所披露状态："+(s.checkErr||"未知")); }
+          '
+
+      - name: Commit data
+        if: always()
+        run: |
+          for f in nt-trend.json nt-sector.json nt-stamp.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then
+            echo "数据无变化"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: hourly sync nt-trend [skip ci]"
+          # 并发推送保护：与其它宿主同时提交时先合并再推，冲突取本次构建结果（-X ours）
+          ok=0
+          for i in 1 2 3; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::连续 3 次推送失败，数据未上云"
+            exit 1
+          fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: always()
+        run: |
+          for f in nt-trend.json nt-sector.json nt-stamp.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+            echo "purged $f"
+          done
