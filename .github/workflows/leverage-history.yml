@@ -11,6 +11,8 @@ name: leverage-history-daily
 on:
   schedule:
     - cron: '35 14 * * 1-5'
+    # ★延迟补偿（2026-12-02）：实测晚 14.4h ⇒ 08:35 这条实际落在 23:00 前后
+    - cron: '35 0 * * 1-5'
   workflow_dispatch:
 
 permissions:

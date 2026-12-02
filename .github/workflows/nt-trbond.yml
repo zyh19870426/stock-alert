@@ -16,6 +16,8 @@ name: nt-trbond-daily
 on:
   schedule:
     - cron: '10 14 * * 1-5'
+    # ★延迟补偿（2026-12-02）：实测本仓 schedule 系统性晚 14.5h ⇒ 08:10 这条实际落在 22:10 前后
+    - cron: '10 0 * * 1-5'
   workflow_dispatch:
 
 permissions:
