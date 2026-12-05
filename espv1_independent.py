@@ -221,6 +221,19 @@ def stock_pool(force=False):
     return lst
 
 
+def lhb_window_ok(now=None):
+    """QMT 规则硬闸门：龙虎榜 T 日 18:00 才公布，选股窗口 18:40-23:59。
+    15:05 那轮只是预演（只打印候选、不下单），不能作为次日买入依据。
+    返回 (是否允许用龙虎榜选股, 北京时间字符串)。"""
+    tz = datetime.timezone(datetime.timedelta(hours=8))
+    n = now or datetime.datetime.now(tz)
+    if n.tzinfo is None:
+        n = n.replace(tzinfo=tz)
+    n = n.astimezone(tz)
+    hm = n.hour * 100 + n.minute
+    return (1840 <= hm <= 2359), n.strftime("%Y-%m-%d %H:%M:%S")
+
+
 def lhb_jigou(date_str):
     """T 日龙虎榜有机构席位的代码集合（东财机构买卖报表）。
     返回 (set, ok)。ok=False 表示当日确实取不到（fail-closed 依据）。"""
@@ -771,15 +784,27 @@ def main():
     log("[5/5] 选股…")
     held = {c for c in load_positions().keys()}
     held_bare = {c.split(".")[0] for c in held}
-    jigou, lhb_ok = lhb_jigou(dates[-1])
-    log("     龙虎榜 %s：机构席位 %d 只（%s）"
-        % (dates[-1], len(jigou), "已取到" if lhb_ok else "取不到"))
-    if P["lhbFailClosed"] and not lhb_ok:
-        log("     ★ 龙虎榜缺失 => 按策略 fail-closed，今晚不选股")
+    lhb_in_window, bj_now = lhb_window_ok()
+    lhb_blocked = ""
+    if not lhb_in_window:
+        # ★ 与 QMT 本体一致：龙虎榜 18:00 才披露，选股只在 18:40-23:59 做。
+        #   早于窗口即使东财已能取到数据也不算合规，绝不出买入候选。
+        log("     龙虎榜时点闸门：北京时间 %s，策略选股窗口 18:40-23:59（交易所 18:00 才公布）" % bj_now)
+        log("     ★ 未到窗口 => 按规则今晚不选股（fail-closed）；闸门/持仓照常输出")
+        jigou, lhb_ok = set(), False
         cands, excl, npass = [], 0, 0
+        lhb_blocked = "未到 18:40 选股窗口（北京时间 %s）" % bj_now
     else:
-        cands, excl, npass = pick(boards, N - 1, held_bare, jigou)
-        log("     通过过滤 %d 只，机构票剔除 %d 只，最终取 %d 只" % (npass, excl, len(cands)))
+        jigou, lhb_ok = lhb_jigou(dates[-1])
+        log("     龙虎榜 %s：机构席位 %d 只（%s）"
+            % (dates[-1], len(jigou), "已取到" if lhb_ok else "取不到"))
+        if P["lhbFailClosed"] and not lhb_ok:
+            log("     ★ 龙虎榜缺失 => 按策略 fail-closed，今晚不选股")
+            cands, excl, npass = [], 0, 0
+            lhb_blocked = "龙虎榜 %s 取不到（fail-closed）" % dates[-1]
+        else:
+            cands, excl, npass = pick(boards, N - 1, held_bare, jigou)
+            log("     通过过滤 %d 只，机构票剔除 %d 只，最终取 %d 只" % (npass, excl, len(cands)))
 
     today = datetime.date.today()
     # 清单目标日：末日是今天 => 下一个交易日；末日是过去 => 末日之后
@@ -832,7 +857,9 @@ def main():
                      % (STATS["cache"], STATS["fail"],
                         (STATS["cache"] + STATS["fail"]) / total_pool * 100,
                         "—— 占比偏高，建议网络恢复后重跑" if fail_rate > 0.05 else ""))
-    if not lhb_ok:
+    if lhb_blocked:
+        notes.append("龙虎榜时点闸门：%s —— 按 QMT 规则（18:00 披露、18:40 选股）今晚不出买入候选" % lhb_blocked)
+    elif not lhb_ok:
         notes.append("龙虎榜取不到 => 按 fail-closed 今晚不选股")
     if gate["zbMa"] is None:
         notes.append("闸门样本不足，按 fail-open 不拦")
@@ -875,6 +902,10 @@ def main():
             "lhb": "eastmoney",
             "positions": "local positions.json",
             "qmt": "compare-only",
+        },
+        "lhbWindow": {
+            "bjNow": bj_now, "ok": lhb_in_window,
+            "start": "18:40", "end": "23:59", "blocked": lhb_blocked,
         },
         "dataHealth": {
             "fresh": STATS["fresh"],
