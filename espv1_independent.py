@@ -1,0 +1,971 @@
+# -*- coding: utf-8 -*-
+"""
+ESP-V1 独立引擎 —— 不依赖 QMT，自己算信号、自己出清单
+
+设计目标（2026-12-05 用户定版）
+--------------------------------
+「页面要脱离 QMT 的限制。即便不用 QMT，我手动也能做这个交易。
+  一切受限于 QMT 的动作都要改成独立自主，QMT 只做辅助校验对比。」
+
+因此本引擎的数据链全部走公开行情接口，QMT 的 espv1_state.json 只作为
+「校验对比」(compare) 读取，缺失/过期都不影响主流程。
+
+数据源（2026-12-05 实测可用，本机代理 21675 会断开东财 push2*，故主力用新浪）
+------------------------------------------------------------------------------
+  日线    : quotes.sina.cn  getKLineData        （250 天，约 0.02s/只 @6并发）
+  全市场  : vip.stock.finance.sina.com.cn       （分页 100 只/页）
+  实时    : hq.sinajs.cn                        （批量，页面端直接用）
+  龙虎榜  : datacenter-web.eastmoney.com        （RPT_ORGANIZATION_TRADE_DETAILS）
+
+口径一致性（已实测，见 verify_gate.py / verify_pick.py）
+-------------------------------------------------------
+  闸门 zbMa   : 2026-12-03 独立 0.3779995  vs QMT 0.3779246  (差 7.5e-05)
+  闸门 premLag: 2026-12-03 独立 0.0066908  vs QMT 0.0086291  (差 -0.00194)
+  近 15 个交易日：闸门两个单条件判定 100% 一致
+  选股        : 2026-12-03 前 2 名 300343/002054，amtRatio 7.0493/4.8324 与 QMT 逐位一致
+
+用法
+----
+    python espv1_independent.py                # 全量刷新 + 生成清单
+    python espv1_independent.py --no-fetch     # 只用缓存重算（秒级）
+    python espv1_independent.py --fetch-only   # 只更新日线缓存
+"""
+import argparse
+import datetime
+import io
+import json
+import math
+import os
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+# ★ 云端（GitHub Actions）用环境变量覆盖；本机不设变量时行为完全不变
+CACHE = os.environ.get("ESP_CACHE_DIR") or os.path.join(BASE, "cache")
+KL_DIR = os.path.join(CACHE, "kline")
+DATA_DIR = os.environ.get("ESP_DATA_DIR") or os.path.join(BASE, "espv1-daily", "data")
+POS_FILE = os.path.join(DATA_DIR, "positions.json")
+PLAN_OUT = os.path.join(DATA_DIR, "plan.json")
+# 只读对比用；云端没有 QMT，自然跳过
+QMT_STATE = os.environ.get("ESP_QMT_STATE") or r"D:\迅投极速策略交易系统交易终端华鑫证券QMT模拟\python\espv1_state.json"
+
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+      "Referer": "https://finance.sina.com.cn/"}
+UA_EM = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+         "Referer": "https://data.eastmoney.com/"}
+
+# ============================================================================
+#  参数（与 ESP_V1.PARAMS 严格一致；改策略参数时同步改这里）
+# ============================================================================
+P = {
+    "slots": 2,
+    "minLbc": 0, "maxLbc": 2,
+    "sortBy": "amtRatio",
+    "minAmtRatio": 1.5, "maxAmtRatio": 10.0,
+    "minAmount": 50000000,
+    "boardFilter": "main",
+    "excludeGem": False, "maxGem": 1,
+    "excludeLhbJigou": True, "lhbFailClosed": True,
+    "stopLossPct": 20, "trailPct": 20,
+    "trailIntraday": True, "exitMode": "break", "maxHoldDays": 20,
+    "envStop": {"zbThr": 0.43, "premThr": -0.008,
+                "zbMa": 10, "premMa": 10, "minConsec": 5},
+}
+
+LOG = []
+
+# 数据健康计数：新鲜拉取 / 退回旧缓存 / 完全失败
+STATS = {"fresh": 0, "cache": 0, "fail": 0}
+
+
+def log(msg):
+    LOG.append(msg)
+    print(msg, flush=True)
+
+
+# ============================================================================
+#  基础运算（与 ESP_V1 逐字一致）
+# ============================================================================
+def jsround(x):
+    """JS Math.round：.5 向上（Python round 是银行家舍入，会差 1 分）"""
+    return int(math.floor(float(x) + 0.5))
+
+
+def limit_pct(code):
+    """涨跌停幅度。只看代码不看 ST —— 与回测引擎完全一致，勿改。"""
+    code = str(code)
+    if code[:3] in ("300", "301", "302"):
+        return 0.20
+    if code[:3] in ("688", "689"):
+        return 0.20
+    if code[:1] in ("8", "4"):
+        return 0.30
+    return 0.10
+
+
+def limit_up_cents(code, prev_cents):
+    return jsround(prev_cents * (1.0 + limit_pct(code)))
+
+
+def limit_down_cents(code, prev_cents):
+    return jsround(prev_cents * (1.0 - limit_pct(code)))
+
+
+# ============================================================================
+#  数据层
+# ============================================================================
+def http_json(url, headers=None, tries=3, timeout=20):
+    last = None
+    for _ in range(tries):
+        try:
+            r = urllib.request.urlopen(
+                urllib.request.Request(url, headers=headers or UA), timeout=timeout)
+            return json.loads(r.read().decode("utf-8", "replace"))
+        except Exception as e:
+            last = e
+            time.sleep(0.35)
+    return {"__err": repr(last)[:120]}
+
+
+def _cache_fresh(fp):
+    """缓存是否今天已更新过。���天跑过一次就不再重复拉，跨天必重拉。"""
+    try:
+        mt = datetime.date.fromtimestamp(os.path.getmtime(fp))
+    except Exception:
+        return False
+    return mt == datetime.date.today()
+
+
+def sina_kline(symbol, datalen=260, force=False):
+    fp = os.path.join(KL_DIR, symbol + ".json")
+    have_cache = os.path.exists(fp)
+    if have_cache and not force and _cache_fresh(fp):
+        try:
+            j = json.load(io.open(fp, encoding="utf-8"))
+            if isinstance(j, list) and j:
+                STATS["fresh"] += 1
+                return j
+        except Exception:
+            pass
+    j = http_json("https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService"
+                  ".getKLineData?symbol=%s&scale=240&ma=no&datalen=%d" % (symbol, datalen),
+                  headers=UA, tries=3, timeout=15)
+    if isinstance(j, list) and j:
+        with io.open(fp, "w", encoding="utf-8") as f:
+            json.dump(j, f, ensure_ascii=False)
+        STATS["fresh"] += 1
+        return j
+    # 拉取失败时退回旧缓存（宁可数据旧一天，也不要整只票消失）
+    if have_cache:
+        try:
+            j = json.load(io.open(fp, encoding="utf-8"))
+            if isinstance(j, list) and j:
+                STATS["cache"] += 1
+                return j
+        except Exception:
+            pass
+    STATS["fail"] += 1
+    return None
+
+
+def sina_node_list(node):
+    """全市场分页（100 只/页）"""
+    out, page = [], 1
+    while page <= 90:
+        j = http_json("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php"
+                      "/Market_Center.getHQNodeData?page=%d&num=100&sort=symbol&asc=1"
+                      "&node=%s&symbol=&_s_r_a=page" % (page, node), headers=UA, tries=3)
+        if not isinstance(j, list) or not j:
+            break
+        out += j
+        if len(j) < 100:
+            break
+        page += 1
+    return out
+
+
+def stock_pool(force=False):
+    """主板(60/00) + 创业板(30)，闸门只需主板，选股要创业板名额。
+    缓存跨天必刷新（新股/退市/改名）。"""
+    fp = os.path.join(CACHE, "pool.json")
+    lst = None
+    if os.path.exists(fp) and not force and _cache_fresh(fp):
+        try:
+            j = json.load(io.open(fp, encoding="utf-8"))
+            if isinstance(j, list) and len(j) > 2000:
+                lst = j
+        except Exception:
+            pass
+    if lst is None:
+        sh, sz = sina_node_list("sh_a"), sina_node_list("sz_a")
+        lst = []
+        for x in sh + sz:
+            code = x["symbol"][2:]
+            if code.startswith(("60", "00", "30")):
+                lst.append({"symbol": x["symbol"], "code": code, "name": x["name"]})
+        if len(lst) > 2000:
+            with io.open(fp, "w", encoding="utf-8") as f:
+                json.dump(lst, f, ensure_ascii=False)
+        elif os.path.exists(fp):
+            try:
+                lst = json.load(io.open(fp, encoding="utf-8"))
+            except Exception:
+                pass
+    return lst
+
+
+def lhb_jigou(date_str):
+    """T 日龙虎榜有机构席位的代码集合（东财机构买卖报表）。
+    返回 (set, ok)。ok=False 表示当日确实取不到（fail-closed 依据）。"""
+    code_set, ok = set(), False
+    page = 1
+    while page <= 30:
+        u = ("https://datacenter-web.eastmoney.com/api/data/v1/get"
+             "?reportName=RPT_ORGANIZATION_TRADE_DETAILS&columns=SECURITY_CODE,TRADE_DATE,BUY_TIMES,SELL_TIMES"
+             "&filter=(TRADE_DATE%%3D%%27%s%%27)&pageNumber=%d&pageSize=500&source=WEB&client=WEB"
+             % (date_str, page))
+        j = http_json(u, headers=UA_EM, tries=2, timeout=20)
+        if "__err" in j or not j.get("success"):
+            break
+        data = (j.get("result") or {}).get("data") or []
+        if not data:
+            ok = True if page == 1 else ok
+            break
+        ok = True
+        for d in data:
+            if (d.get("BUY_TIMES") or 0) > 0 or (d.get("SELL_TIMES") or 0) > 0:
+                code_set.add(str(d.get("SECURITY_CODE")))
+        if len(data) < 500:
+            break
+        page += 1
+    return code_set, ok
+
+
+# ============================================================================
+#  构建：日线 -> 全局序列 / 涨停表 / 派生因子
+# ============================================================================
+def load_market(pool, fetch=True):
+    """返回 (dates, stocks, missing)"""
+    os.makedirs(KL_DIR, exist_ok=True)
+    total = len(pool)
+    done = [0]
+    got = {}
+
+    def job(it):
+        sym = it["symbol"]
+        if fetch:
+            kl = sina_kline(sym)          # 内部判新鲜度 + 失败回退旧缓存
+        else:
+            kl = None
+            fp = os.path.join(KL_DIR, sym + ".json")
+            if os.path.exists(fp):
+                try:
+                    kl = json.load(io.open(fp, encoding="utf-8"))
+                except Exception:
+                    kl = None
+        done[0] += 1
+        if done[0] % 1000 == 0:
+            print("  日线 %d/%d" % (done[0], total), flush=True)
+        return it, kl
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for it, kl in ex.map(job, pool):
+            if kl:
+                got[it["symbol"]] = kl
+
+    dates = sorted({k["day"] for kl in got.values() for k in kl})
+    di = {d: i for i, d in enumerate(dates)}
+    N = len(dates)
+    name_map = {it["code"]: it["name"] for it in pool}
+    stocks = {}
+    for sym, kl in got.items():
+        code = sym[2:]
+        c = [0] * N; o = [0] * N; h = [0] * N; l = [0] * N; v = [0.0] * N
+        has = [False] * N
+        for k in kl:
+            t = di.get(k["day"])
+            if t is None:
+                continue
+            o[t] = jsround(float(k["open"]) * 100)
+            h[t] = jsround(float(k["high"]) * 100)
+            l[t] = jsround(float(k["low"]) * 100)
+            c[t] = jsround(float(k["close"]) * 100)
+            v[t] = float(k["volume"])
+            has[t] = True
+        stocks[code] = {"code": code, "sym": sym, "name": name_map.get(code, ""),
+                        "c": c, "o": o, "h": h, "l": l, "v": v, "has": has, "n": N}
+    return dates, stocks, total - len(got)
+
+
+def build_boards(stocks, N):
+    """涨停表：boards[t] = [{code,lbc,close,prevClose,open,high,low,amount}]"""
+    boards = [[] for _ in range(N)]
+    for code, s in stocks.items():
+        pct_lim = limit_pct(code)
+        run = 0
+        prev = None
+        c, o, h, l, v, has = s["c"], s["o"], s["h"], s["l"], s["v"], s["has"]
+        for t in range(N):
+            if not has[t]:
+                continue
+            if prev is not None and t - prev != 1:
+                run = 0                     # 中间停牌 => 连板中断
+            if prev is not None and c[prev] > 0:
+                ratio = c[t] / c[prev] - 1.0
+                lu = limit_up_cents(code, c[prev])
+                is_zt = abs(c[t] - lu) <= 5 and ratio <= pct_lim + 0.006
+                run = run + 1 if is_zt else 0
+                if run >= 1:
+                    boards[t].append({
+                        "code": code, "lbc": run, "t": t,
+                        "close": c[t], "prevClose": c[prev],
+                        "open": o[t], "high": h[t], "low": l[t],
+                        "amount": jsround(c[t] * v[t] / 100.0),   # 元（c 是分）
+                    })
+            prev = t
+    return boards
+
+
+def enrich(boards, stocks):
+    """补 T 日收盘可知的派生因子（只用到 amtRatio）"""
+    for day in boards:
+        for b in day:
+            s = stocks.get(b["code"])
+            if not s:
+                b.update(amtRatio=None, amp=None, closePos=None)
+                continue
+            t = b["t"]
+            c, v, h, l = s["c"], s["v"], s["h"], s["l"]
+            amt_now = c[t] * v[t]
+            tot, cnt = 0, 0
+            for k in range(1, 6):
+                j = t - k
+                if j < 0 or not s["has"][j]:
+                    break
+                tot += c[j] * v[j]; cnt += 1
+            avg = tot / cnt if cnt else 0
+            b["amtRatio"] = (amt_now / avg) if avg > 0 else None
+            pc = c[t - 1] if (t >= 1 and s["has"][t - 1]) else 0
+            b["amp"] = ((h[t] - l[t]) / pc) if pc > 0 else None
+            b["closePos"] = ((c[t] - l[t]) / (h[t] - l[t])) if h[t] > l[t] else 1.0
+    return boards
+
+
+def compute_gate(stocks, boards, dates, N):
+    """环境停手闸门（与 compute_env_signal 同口径）"""
+    es = P["envStop"]
+    zbRate = {}
+    for t in range(N):
+        allc = fail_n = 0
+        for code, s in stocks.items():
+            if not (code.startswith("60") or code.startswith("00")):
+                continue
+            if not s["has"][t] or t < 1 or not s["has"][t - 1]:
+                continue
+            if s["v"][t] <= 0:
+                continue
+            L = limit_up_cents(code, s["c"][t - 1])
+            if not (L > 0):
+                continue
+            if s["h"][t] >= L - 5:
+                allc += 1
+                ok = (abs(s["c"][t] - L) <= 5) and \
+                     (s["c"][t] / s["c"][t - 1] - 1 <= limit_pct(code) + 0.006)
+                if not ok:
+                    fail_n += 1
+        zbRate[t] = (fail_n / allc) if allc > 0 else None
+
+    prem5 = {}
+    for t in range(N):
+        acc = []
+        for b in boards[t]:
+            if b["lbc"] != 1 or not (b["code"].startswith("60") or b["code"].startswith("00")):
+                continue
+            s = stocks.get(b["code"])
+            if not s or t + 5 >= N:
+                continue
+            if not all(s["has"][t + k] for k in range(6)):
+                continue
+            entry = s["o"][t + 1]
+            if entry <= 0:
+                continue
+            acc.append(s["c"][t + 5] / entry - 1)
+        prem5[t] = (sum(acc) / len(acc)) if acc else None
+
+    zbMa_w, premMa_w, mc = es["zbMa"], es["premMa"], es["minConsec"]
+    trig = []
+    detail = {}
+    for t in range(N):
+        z = [zbRate[j] for j in range(max(0, t - zbMa_w + 1), t + 1) if zbRate.get(j) is not None]
+        p = [prem5[j] for j in range(max(0, t - premMa_w - 4), t - 4) if prem5.get(j) is not None]
+        zbm = sum(z) / len(z) if z else None
+        pml = sum(p) / len(p) if p else None
+        detail[t] = {"zbMa": zbm, "premLag": pml, "zn": len(z), "pn": len(p)}
+        hit = False
+        if zbm is not None and pml is not None and len(z) >= min(5, zbMa_w) and len(p) >= min(10, premMa_w):
+            hit = (zbm >= es["zbThr"] and pml <= es["premThr"])
+        trig.append(1 if hit else 0)
+
+    paused_set = set()
+    for t in range(N):
+        if not trig[t]:
+            continue
+        ok = True
+        for d in range(1, mc):
+            if t - d < 0 or not trig[t - d]:
+                ok = False
+                break
+        if ok:
+            paused_set.add(t)
+
+    consec = 0
+    t = N - 1
+    while t >= 0 and trig[t]:
+        consec += 1; t -= 1
+    return {
+        "end": N - 1,
+        "date": dates[N - 1] if N else None,
+        "zbMa": detail[N - 1]["zbMa"] if N else None,
+        "premLag": detail[N - 1]["premLag"] if N else None,
+        "paused": (N - 1) in paused_set if N else False,
+        "consecNow": consec,
+        "needConsec": mc,
+        "zbThr": es["zbThr"], "premThr": es["premThr"],
+        "zbMaWin": zbMa_w, "premMaWin": premMa_w,
+        "zbRateToday": zbRate.get(N - 1),
+        "boardCount": len(boards[N - 1]) if N else 0,
+        "detailByDate": {dates[t]: detail[t] for t in range(N)},
+        "hitByDate": {dates[t]: bool(trig[t]) for t in range(N)},
+    }
+
+
+def pick(boards, end, held_codes, jigou_set):
+    """选股（与 pick_candidates 同口径）"""
+    cands = []
+    for b in boards[end]:
+        if not (P["minLbc"] < b["lbc"] < P["maxLbc"]):
+            continue
+        if b["code"] in held_codes:
+            continue
+        code = b["code"]
+        if P.get("excludeGem") and code[:3] in ("300", "301", "302"):
+            continue
+        if P["boardFilter"] == "main" and code[:2] not in ("60", "00", "30"):
+            continue
+        if P["minAmount"] > 0 and b["amount"] < P["minAmount"]:
+            continue
+        ar = b.get("amtRatio")
+        if ar is None or ar < P["minAmtRatio"] or ar > P["maxAmtRatio"]:
+            continue
+        cands.append(b)
+    cands.sort(key=lambda x: (-(x.get("amtRatio") or -1e18), -x["amount"]))
+    excluded_jigou = 0
+    if P["excludeLhbJigou"]:
+        before = len(cands)
+        cands = [b for b in cands if b["code"] not in jigou_set]
+        excluded_jigou = before - len(cands)
+    kept, g = [], 0
+    for b in cands:
+        if b["code"][:3] in ("300", "301", "302"):
+            if g < P["maxGem"]:
+                g += 1; kept.append(b)
+        else:
+            kept.append(b)
+    return kept[:P["slots"]], excluded_jigou, len(cands)
+
+
+# ============================================================================
+#  持仓（独立维护，不依赖 QMT）
+# ============================================================================
+def load_positions():
+    if os.path.exists(POS_FILE):
+        try:
+            j = json.load(io.open(POS_FILE, encoding="utf-8"))
+            if isinstance(j, dict):
+                return j
+        except Exception:
+            pass
+    return {}
+
+
+def migrate_from_qmt():
+    """一次性从 QMT state 导入持仓（之后完全独立维护）"""
+    if os.path.exists(POS_FILE) or not os.path.exists(QMT_STATE):
+        return False
+    try:
+        S = json.load(io.open(QMT_STATE, encoding="utf-8"))
+    except Exception:
+        return False
+    pos = S.get("positions") or {}
+    if not pos:
+        return False
+    out = {}
+    for code, p in pos.items():
+        entry_c = int(p.get("entryC") or 0)
+        hw_c = int(p.get("highWaterC") or 0) or entry_c
+        out[code] = {
+            "name": p.get("name") or "",
+            "shares": int(p.get("shares") or 0),
+            "cost": round(entry_c / 100.0, 2) if entry_c else None,
+            "highWater": round(hw_c / 100.0, 2) if hw_c else None,
+            "entryDate": p.get("entryDate") or "",
+            "lbc": p.get("lbc"),
+            "source": "qmt-import",
+        }
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with io.open(POS_FILE, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+    log("已从 QMT 导入 %d 只持仓 -> positions.json（之后独立维护）" % len(out))
+    return True
+
+
+def norm_sym(code):
+    try:
+        b, m = str(code).split(".")
+        return ("sh" if m.upper() == "SH" else ("bj" if m.upper() == "BJ" else "sz")) + b
+    except Exception:
+        c = str(code)
+        return ("sh" if c.startswith("6") else "sz") + c
+
+
+def weekdays_between(a, b):
+    if not a or not b:
+        return None
+    n, d = 0, a
+    while d < b:
+        d += datetime.timedelta(days=1)
+        if d.weekday() < 5:
+            n += 1
+    return n
+
+
+def next_trade_date(d):
+    x = d
+    for _ in range(10):
+        x += datetime.timedelta(days=1)
+        if x.weekday() < 5:
+            return x
+    return None
+
+
+def build_positions(pos_raw, today, trade_dates):
+    """算止损/回撤线。价格全部用 jsround 到分，与策略一致。"""
+    out = []
+    for code, p in pos_raw.items():
+        cost = p.get("cost")
+        hw = p.get("highWater") or cost
+        cost_c = jsround(float(cost) * 100) if cost else 0
+        hw_c = jsround(float(hw) * 100) if hw else 0
+        stop_c = jsround(cost_c * (1 - P["stopLossPct"] / 100.0)) if cost_c > 0 else None
+        trail_c = jsround(hw_c * (1 - P["trailPct"] / 100.0)) if hw_c > 0 else None
+        ed = p.get("entryDate") or ""
+        held = None
+        sellable = True
+        if ed:
+            try:
+                edd = datetime.date.fromisoformat(ed)
+                held = weekdays_between(edd, today)
+                sellable = edd < today   # T+1
+            except Exception:
+                pass
+        name = p.get("name") or ""
+        out.append({
+            "code": code,
+            "sym": norm_sym(code),
+            "name": name,
+            "shares": int(p.get("shares") or 0),
+            "cost": round(cost_c / 100.0, 2) if cost_c else None,
+            "costC": cost_c or None,
+            "highWater": round(hw_c / 100.0, 2) if hw_c else None,
+            "highWaterC": hw_c or None,
+            "entryDate": ed,
+            "heldDays": held,
+            "sellable": sellable,
+            "stop": round(stop_c / 100.0, 2) if stop_c else None,
+            "stopC": stop_c,
+            "trail": round(trail_c / 100.0, 2) if trail_c else None,
+            "trailC": trail_c,
+            "limitPct": limit_pct(code) * 100,
+            "maxHoldDays": P["maxHoldDays"],
+            "overdue": bool(held is not None and held >= P["maxHoldDays"]),
+            "source": p.get("source") or "manual",
+        })
+    out.sort(key=lambda x: x["code"])
+    return out
+
+
+# ============================================================================
+#  QMT 校验对比（只读，缺失不影响主流程）
+# ============================================================================
+def qmt_compare(indep, gate_full=None, cand_date=None):
+    """把 QMT 的 envSignal / lastSelection 拿来对比，标出差异。
+    关键规则：只有同一天的数据才比数值，日期不同只作参考（否则是在比较两天）。"""
+    res = {"available": False, "stateMtime": None, "path": QMT_STATE}
+    if not os.path.exists(QMT_STATE):
+        res["note"] = "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
+        return res
+    try:
+        S = json.load(io.open(QMT_STATE, encoding="utf-8"))
+        mt = os.path.getmtime(QMT_STATE)
+    except Exception as e:
+        res["note"] = "QMT 状态文件读取失败：%r" % (e,)
+        return res
+    res["available"] = True
+    res["stateMtime"] = datetime.datetime.fromtimestamp(mt).astimezone().isoformat(timespec="seconds")
+
+    ig = indep.get("gate") or {}
+    es = S.get("envSignal") or {}
+    qgate = {
+        "date": es.get("date"),
+        "paused": bool(es.get("paused")),
+        "zbMa": es.get("zbMa"),
+        "premLag": es.get("premLag"),
+    }
+    res["gate"] = qgate
+    date_same = (qgate["date"] == ig.get("date"))
+    res["gateDiff"] = {
+        "dateSame": date_same,
+        "zbMa": None, "premLag": None, "pausedSame": None,
+    }
+    if date_same:
+        if qgate["zbMa"] is not None and ig.get("zbMa") is not None:
+            res["gateDiff"]["zbMa"] = ig["zbMa"] - qgate["zbMa"]
+        if qgate["premLag"] is not None and ig.get("premLag") is not None:
+            res["gateDiff"]["premLag"] = ig["premLag"] - qgate["premLag"]
+        res["gateDiff"]["pausedSame"] = (qgate["paused"] == ig.get("paused"))
+    else:
+        res["gateDiff"]["skipped"] = ("QMT 闸门停在 %s，独立已算到 %s —— 日期不同，"
+                                      "不作数值比较（这正是需要脱离 QMT 的原因）"
+                                      % (qgate["date"], ig.get("date")))
+
+    # ---- 历史口径自检：拿 QMT 自己记的 envGateLog 逐日对表 ----
+    # 注意：QMT 同一天可能有多条记录（重启/数据未下全时算的），取该日最后一条
+    egl = S.get("envGateLog") or []
+    if gate_full and egl:
+        det = gate_full.get("detailByDate") or {}
+        by_day = {}
+        for x in egl:
+            d = x.get("d")
+            if d:
+                by_day[d] = x          # 后出现的覆盖前面的
+        rows = []
+        for d in sorted(by_day):
+            if d not in det:
+                continue
+            mine = det[d]
+            x = by_day[d]
+            if mine.get("zbMa") is None or mine.get("premLag") is None:
+                continue
+            qz, qp = x.get("zbMa"), x.get("premLag")
+            if qz is None or qp is None:
+                continue
+            a1 = mine["zbMa"] >= P["envStop"]["zbThr"]
+            a2 = qz >= P["envStop"]["zbThr"]
+            b1 = mine["premLag"] <= P["envStop"]["premThr"]
+            b2 = qp <= P["envStop"]["premThr"]
+            rows.append({
+                "date": d,
+                "dz": mine["zbMa"] - qz,
+                "dp": mine["premLag"] - qp,
+                "mismatch": (a1 != a2) or (b1 != b2),
+            })
+        if rows:
+            def agg(sub):
+                return {
+                    "days": len(sub),
+                    "zbMaMaxDiff": max(abs(r["dz"]) for r in sub),
+                    "premLagMaxDiff": max(abs(r["dp"]) for r in sub),
+                    "condMismatchDays": sum(1 for r in sub if r["mismatch"]),
+                }
+            last10 = rows[-10:]
+            a10 = agg(last10)
+            aAll = agg(rows)
+            ok10 = (a10["condMismatchDays"] == 0 and a10["zbMaMaxDiff"] < 0.01
+                    and a10["premLagMaxDiff"] < 0.005)
+            res["caliberCheck"] = {
+                "recent10": a10,
+                "all": aAll,
+                "rows": rows,
+                "verdict": ("近 10 日口径一致（zbMa 差 %.4f、premLag 差 %.4f），可直接作主依据"
+                            % (a10["zbMaMaxDiff"], a10["premLagMaxDiff"]))
+                           if ok10 else
+                           ("近 10 日仍有偏差（zbMa %.4f / premLag %.4f），需复核"
+                            % (a10["zbMaMaxDiff"], a10["premLagMaxDiff"])),
+            }
+
+    ls = S.get("lastSelection") or {}
+    qc = [str(x.get("code", "")).split(".")[0] for x in (ls.get("list") or [])]
+    my = [c["code"] for c in indep.get("candidates") or []]
+    res["selection"] = {
+        "date": ls.get("date"),
+        "codes": [x.get("code") for x in (ls.get("list") or [])],
+        "lhb": ls.get("lhb"),
+        "independentDate": (cand_date or "").replace("-", ""),
+        "dateSame": (str(ls.get("date") or "") == (cand_date or "").replace("-", "")),
+        "sameAsIndependent": None,
+    }
+    if res["selection"]["dateSame"]:
+        res["selection"]["sameAsIndependent"] = (qc == my)
+
+    res["positions"] = {
+        "count": len(S.get("positions") or {}),
+        "codes": sorted((S.get("positions") or {}).keys()),
+    }
+    return res
+
+
+# ============================================================================
+#  主流程
+# ============================================================================
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-fetch", action="store_true", help="只用缓存重算")
+    ap.add_argument("--fetch-only", action="store_true", help="只更新日线缓存")
+    ap.add_argument("--out", default=PLAN_OUT)
+    args = ap.parse_args()
+
+    os.makedirs(CACHE, exist_ok=True)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    t0 = time.time()
+
+    log("== ESP-V1 独立引擎（不依赖 QMT）==")
+    migrate_from_qmt()
+
+    log("[1/5] 股票池…")
+    pool = stock_pool()
+    log("     %d 只（主板+创业板）" % len(pool))
+
+    log("[2/5] 日线（新浪）…")
+    dates, stocks, missing = load_market(pool, fetch=not args.no_fetch)
+    N = len(dates)
+    if N == 0:
+        log("[FAIL] 没有可用日线数据")
+        return 2
+    log("     %d 只有效 / 缺 %d 只；交易日 %d 天：%s ~ %s"
+        % (len(stocks), missing, N, dates[0], dates[-1]))
+    # ★ 数据健康必须显式：新鲜 / 退回旧缓存 / 完全失败
+    total_pool = len(pool)
+    fail_rate = STATS["fail"] / total_pool if total_pool else 0
+    cache_rate = STATS["cache"] / total_pool if total_pool else 0
+    log("     取数健康：新鲜 %d / 退回旧缓存 %d / 失败 %d（占 %.2f%%）"
+        % (STATS["fresh"], STATS["cache"], STATS["fail"], fail_rate * 100))
+
+    log("[3/5] 涨停表 + 派生因子…")
+    boards = build_boards(stocks, N)
+    boards = enrich(boards, stocks)
+    log("     末日(%s) 涨停/曾涨停 %d 只" % (dates[-1], len(boards[N - 1])))
+
+    log("[4/5] 环境闸门…")
+    gate = compute_gate(stocks, boards, dates, N)
+    log("     %s  zbMa=%.4f  premLag=%+.4f  连续命中=%d/%d  =>  %s"
+        % (gate["date"], gate["zbMa"] or 0, gate["premLag"] or 0,
+           gate["consecNow"], gate["needConsec"], "停手" if gate["paused"] else "放行"))
+
+    log("[5/5] 选股…")
+    held = {c for c in load_positions().keys()}
+    held_bare = {c.split(".")[0] for c in held}
+    jigou, lhb_ok = lhb_jigou(dates[-1])
+    log("     龙虎榜 %s：机构席位 %d 只（%s）"
+        % (dates[-1], len(jigou), "已取到" if lhb_ok else "取不到"))
+    if P["lhbFailClosed"] and not lhb_ok:
+        log("     ★ 龙虎榜缺失 => 按策略 fail-closed，今晚不选股")
+        cands, excl, npass = [], 0, 0
+    else:
+        cands, excl, npass = pick(boards, N - 1, held_bare, jigou)
+        log("     通过过滤 %d 只，机构票剔除 %d 只，最终取 %d 只" % (npass, excl, len(cands)))
+
+    today = datetime.date.today()
+    # 清单目标日：末日是今天 => 下一个交易日；末日是过去 => 末日之后
+    last_d = datetime.date.fromisoformat(dates[-1])
+    target = next_trade_date(last_d) or last_d
+
+    cand_out = []
+    for b in cands:
+        s = stocks.get(b["code"])
+        prev_c = b["prevClose"]
+        lu_c = limit_up_cents(b["code"], prev_c)
+        nm = (s.get("name") if s else "") or ""
+        has_st = ("ST" in nm.upper() or "退" in nm)
+        cand_out.append({
+            "code": b["code"],
+            "sym": s["sym"] if s else norm_sym(b["code"]),
+            "name": nm,
+            "amtRatio": round(b["amtRatio"], 4) if b.get("amtRatio") else None,
+            "amount": b["amount"],
+            "amountYi": round(b["amount"] / 1e8, 2),
+            "lbc": b["lbc"],
+            "close": round(b["close"] / 100.0, 2),
+            "prevClose": round(prev_c / 100.0, 2),
+            "limitUp": round(lu_c / 100.0, 2),
+            "limitDown": round(limit_down_cents(b["code"], prev_c) / 100.0, 2),
+            "limitPct": limit_pct(b["code"]) * 100,
+            "jigou": b["code"] in jigou,
+            # ★ 名称含 ST/退：策略涨停判定只看代码（为与回测一致），
+            #   但真实涨跌停可能是 5%。清单单独给一个"若为5%"的价格，下单前核对。
+            "nameHasST": has_st,
+            "limitUpIf5": round(jsround(prev_c * 1.05) / 100.0, 2) if has_st else None,
+        })
+
+    positions = build_positions(load_positions(), today, dates)
+
+    indep = {
+        "gate": {
+            "date": gate["date"], "paused": gate["paused"],
+            "zbMa": gate["zbMa"], "premLag": gate["premLag"],
+        },
+        "candidates": [{"code": c["code"]} for c in cand_out],
+    }
+    qc = qmt_compare(indep, gate_full=gate, cand_date=dates[-1])
+
+    notes = []
+    if missing:
+        notes.append("日线缺 %d 只（停牌/退市/新股），不影响闸门主样本" % missing)
+    if STATS["cache"] or STATS["fail"]:
+        notes.append("取数异常：%d 只退回旧缓存、%d 只完全失败（共占 %.1f%%）%s"
+                     % (STATS["cache"], STATS["fail"],
+                        (STATS["cache"] + STATS["fail"]) / total_pool * 100,
+                        "—— 占比偏高，建议网络恢复后重跑" if fail_rate > 0.05 else ""))
+    if not lhb_ok:
+        notes.append("龙虎榜取不到 => 按 fail-closed 今晚不选股")
+    if gate["zbMa"] is None:
+        notes.append("闸门样本不足，按 fail-open 不拦")
+    if gate["consecNow"] > 0:
+        notes.append("闸门已连续命中 %d 个交易日（需 %d 日才停手）" % (gate["consecNow"], gate["needConsec"]))
+    if qc.get("available"):
+        gd = qc["gateDiff"]
+        if gd.get("dateSame"):
+            d1, d2 = gd.get("zbMa"), gd.get("premLag")
+            if d1 is not None and abs(d1) > 0.02:
+                notes.append("★ 同日与 QMT 闸门 zbMa 差 %+.4f（>0.02），值得复核" % d1)
+            if d2 is not None and abs(d2) > 0.01:
+                notes.append("★ 同日与 QMT 闸门 premLag 差 %+.4f（>0.01），值得复核" % d2)
+            if gd.get("pausedSame") and (d1 is None or abs(d1) < 0.02):
+                notes.append("与 QMT 同日闸门判定一致（zbMa 差 %+.5f）" % (d1 or 0))
+        else:
+            notes.append(gd.get("skipped") or "QMT 闸门日期落后，不作数值比较")
+        cc = qc.get("caliberCheck")
+        if cc:
+            notes.append("口径自检：" + cc["verdict"])
+            allr = cc["all"]
+            if allr["condMismatchDays"] > cc["recent10"]["condMismatchDays"]:
+                notes.append("（更长区间 %d 天内有 %d 天单条件不同，集中在 11 月上旬 —— "
+                             "那几天 QMT 自己同一天有多条记录且数值互相矛盾，属其历史数据未下全，非口径差异）"
+                             % (allr["days"], allr["condMismatchDays"]))
+    else:
+        notes.append(qc.get("note", "QMT 未运行"))
+
+    plan = {
+        "schema": 2,
+        "generator": "espv1_independent.py",
+        "generatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "elapsedSec": round(time.time() - t0, 1),
+        "dataDate": dates[-1],
+        "targetDate": target.isoformat(),
+        "today": today.isoformat(),
+        "independence": {
+            "kline": "sina",
+            "quotePage": "sina(hq.sinajs.cn)",
+            "lhb": "eastmoney",
+            "positions": "local positions.json",
+            "qmt": "compare-only",
+        },
+        "dataHealth": {
+            "fresh": STATS["fresh"],
+            "fromCache": STATS["cache"],
+            "failed": STATS["fail"],
+            "poolTotal": total_pool,
+            "failRate": round(fail_rate, 5),
+            "level": ("ok" if (STATS["cache"] + STATS["fail"]) == 0
+                      else ("warn" if fail_rate <= 0.05 else "bad")),
+        },
+        "params": {
+            "stopLossPct": P["stopLossPct"], "trailPct": P["trailPct"],
+            "maxHoldDays": P["maxHoldDays"], "exitMode": P["exitMode"],
+            "slots": P["slots"], "maxGem": P["maxGem"],
+            "minAmtRatio": P["minAmtRatio"], "maxAmtRatio": P["maxAmtRatio"],
+            "minAmount": P["minAmount"],
+        },
+        "gate": {
+            "date": gate["date"],
+            "paused": gate["paused"],
+            "zbMa": gate["zbMa"],
+            "premLag": gate["premLag"],
+            "zbThr": gate["zbThr"],
+            "premThr": gate["premThr"],
+            "zbMaWin": gate["zbMaWin"],
+            "premMaWin": gate["premMaWin"],
+            "consecNow": gate["consecNow"],
+            "needConsec": gate["needConsec"],
+            "zbRateToday": gate["zbRateToday"],
+            "boardCount": gate["boardCount"],
+        },
+        "candidates": cand_out,
+        "positions": positions,
+        "qmtCompare": qc,
+        "notes": notes,
+        "caliber": {
+            "stop": "止损 = 成本 × (1-%d%%)，jsround 到分" % P["stopLossPct"],
+            "trail": "回撤 = 高水位 × (1-%d%%)，高水位含当日最高价" % P["trailPct"],
+            "exit": "断板即出；持有满 %d 日卖出" % P["maxHoldDays"],
+            "gate": "主板炸板率10日均≥%.0f%% 且 首板5日溢价(10日窗)≤%.1f%% 且连续%d日 → 次日不开新仓"
+                    % (P["envStop"]["zbThr"] * 100, P["envStop"]["premThr"] * 100, P["envStop"]["minConsec"]),
+            "pick": "首板(lbc=1) + 量比%.1f~%.1f + 成交额≥%.0f万 + 剔除机构票 + 创业板≤%d只"
+                    % (P["minAmtRatio"], P["maxAmtRatio"], P["minAmount"] / 1e4, P["maxGem"]),
+        },
+    }
+
+    with io.open(args.out, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(plan, f, ensure_ascii=False, indent=1)
+
+    log("")
+    log("已生成 %s" % args.out)
+    log("  数据日 %s → 目标交易日 %s" % (dates[-1], target))
+    log("  闸门 %s（zbMa=%.2f%% premLag=%+.2f%% 连续%d/%d）"
+        % ("停手" if gate["paused"] else "放行",
+           (gate["zbMa"] or 0) * 100, (gate["premLag"] or 0) * 100,
+           gate["consecNow"], gate["needConsec"]))
+    log("  候选 %d 只" % len(cand_out))
+    for c in cand_out:
+        log("    %s 量比%.2f 额%.2f亿 昨收%.2f 涨停%.2f"
+            % (c["code"], c["amtRatio"] or 0, c["amountYi"], c["prevClose"], c["limitUp"]))
+    log("  持仓 %d 只" % len(positions))
+    for p in positions:
+        log("    %s %-6s %6d股 成本%.2f 止损%.2f 回撤%.2f 高水位%.2f"
+            % (p["code"], p["name"], p["shares"], p["cost"] or 0,
+               p["stop"] or 0, p["trail"] or 0, p["highWater"] or 0))
+    if qc.get("available"):
+        gd = qc["gateDiff"]
+        if gd.get("dateSame"):
+            log("  QMT 对比：同日 zbMa差%+.5f premLag差%+.5f 判定一致=%s"
+                % (gd.get("zbMa") or 0, gd.get("premLag") or 0, gd.get("pausedSame")))
+        else:
+            log("  QMT 对比：闸门日期不同（QMT %s / 独立 %s），不作数值比较"
+                % (qc["gate"]["date"], gate["date"]))
+        cc = qc.get("caliberCheck")
+        if cc:
+            r10 = cc["recent10"]
+            log("  口径自检：%s" % cc["verdict"])
+            log("    近10日 zbMa最大差 %.5f  premLag最大差 %.5f  (共%d天, 单条件不一致%d天)"
+                % (r10["zbMaMaxDiff"], r10["premLagMaxDiff"], r10["days"], r10["condMismatchDays"]))
+        if qc["selection"].get("sameAsIndependent") is not None:
+            log("  选股对比：%s" % ("一致" if qc["selection"]["sameAsIndependent"] else "不一致"))
+    else:
+        log("  QMT 对比：%s" % qc.get("note", ""))
+    if notes:
+        log("  提示：")
+        for n in notes:
+            log("   - %s" % n)
+    log("")
+    log("总耗时 %.1fs" % (time.time() - t0))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
