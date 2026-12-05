@@ -40,6 +40,16 @@ if dd > today:
     ok = False
 if g.get("zbMa") is None:
     print("::warning::闸门样本不足（zbMa=None），按 fail-open 不拦")
+# ★ 龙虎榜时点硬校验：规则要求 18:40 后才用它选股（18:00 才披露）。
+#   未到窗口却产出买入候选 = 早于规则下单，红灯。
+w = j.get("lhbWindow") or {}
+if not w:
+    print("::error::缺少 lhbWindow 字段，无法证明龙虎榜时点合规")
+    ok = False
+elif w.get("ok") is False and (j.get("candidates") or []):
+    print("::error::龙虎榜时点未到（%s）却产出 %d 只买入候选" % (
+        w.get("bjNow"), len(j.get("candidates") or [])))
+    ok = False
 if not ok:
     sys.exit(1)
 print("OK")
