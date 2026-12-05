@@ -1,0 +1,20 @@
+{
+ "002054.SZ": {
+  "name": "德美化工",
+  "shares": 70700,
+  "cost": 6.51,
+  "highWater": 7.0,
+  "entryDate": "2026-12-04",
+  "lbc": null,
+  "source": "qmt-import"
+ },
+ "300343.SZ": {
+  "name": "联创股份",
+  "shares": 94900,
+  "cost": 4.89,
+  "highWater": 4.89,
+  "entryDate": "2026-12-04",
+  "lbc": null,
+  "source": "qmt-import"
+ }
+}
