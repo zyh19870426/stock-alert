@@ -1,0 +1,91 @@
+name: espv1-plan
+
+# ★2026-12-05 新增：ESP-V1 每日操作清单（云端独立复算，不依赖本机、不依赖 QMT）
+#
+# 与 espv1-signal.yml 的区别（不要混）：
+#   espv1-signal.yml = 兜底事实层（Node，自己承认 zbMa 差 3~7pp，只给参考值）
+#   espv1-plan.yml   = 主口径（Python espv1_independent.py，闸门/选股/止损线与实盘
+#                      逐位对齐：12-03 zbMa 差 7.5e-05、选股 amtRatio/amount 逐位一致）
+#   所以本 workflow 产出直接写 espv1-daily/data/plan.json，页面读它当作当日操作清单。
+#
+# 时点：北京 15:40（UTC 07:40）+ 北京 20:00（UTC 12:00）补跑。
+#   本仓 schedule 实测系统性晚 4.5~14.5h（见 nt-hourly-sync.yml 注释），
+#   所以给两个时点：准点那次收盘后就能用；被推迟那次落到次日会被脚本的
+#   「数据日 = 上一交易日」逻辑自然收敛，只会产出同一份（无变化则不提交）。
+#
+# 数据源：新浪日线 + 新浪全市场分页 + 东财龙虎榜（全部公开接口，无需 QMT）
+# 依赖：纯 Python 标准库，无 pip 安装。
+
+on:
+  schedule:
+    - cron: '40 7 * * 1-5'    # 北京 15:40
+    - cron: '0 12 * * 1-5'    # 北京 20:00 补跑
+  push:
+    paths:
+      - 'espv1_independent.py'
+      - '.github/workflows/espv1-plan.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: espv1-plan
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 生成当日操作清单
+        run: |
+          set -o pipefail
+          python espv1_independent.py 2>&1 | tee espv1-daily/data/plan-run.log
+
+      # 数据异常必须显式报状态（禁止静默放行）：算不出来 / 样本不全 / 大面积取数失败都红灯
+      - name: Assert 产出有效
+        run: python assert-plan.py
+
+      - name: Commit data
+        run: |
+          for f in espv1-daily/data/plan.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then echo "数据无变化（非交易日或同日重跑）"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: espv1 plan $(date +%Y-%m-%d) [skip ci]"
+          ok=0
+          for i in 1 2 3; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then echo "::error::连续 3 次推送失败，数据未上云"; exit 1; fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        run: |
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/plan.json" || true
+          echo purged
+
+      # 失败也要能看到原因（云端跑不了本来就没法看日志）：日志单独落盘提交
+      - name: Commit run log
+        if: always()
+        run: |
+          [ -f espv1-daily/data/plan-run.log ] || exit 0
+          git add -f espv1-daily/data/plan-run.log
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: espv1 plan run log [skip ci]"
+          git push || (git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" && git push) || true
