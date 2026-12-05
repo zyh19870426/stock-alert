@@ -50,6 +50,27 @@ elif w.get("ok") is False and (j.get("candidates") or []):
     print("::error::龙虎榜时点未到（%s）却产出 %d 只买入候选" % (
         w.get("bjNow"), len(j.get("candidates") or [])))
     ok = False
+# ★ 账本契约：plan 必须带 ledger，且持仓不能出现在未来买入日之前（防止时序错乱）
+led = j.get("ledger")
+if not isinstance(led, dict):
+    print("::error::缺少 ledger 字段（持仓必须来自模拟账本推演，不得读真实持仓）")
+    ok = False
+else:
+    print("ledger asOf=%s pending=%d closed=%d basis=%s" % (
+        led.get("asOf"), len(led.get("pending") or []),
+        len(led.get("closed") or []), led.get("buyBasis")))
+    if led.get("asOf") != j.get("dataDate"):
+        print("::error::账本 asOf(%s) 与数据日(%s) 不一致" % (led.get("asOf"), j.get("dataDate")))
+        ok = False
+    # 持仓的买入日不能晚于数据日；持有天数按目标日算且应为非负
+    for p in (j.get("positions") or []):
+        bd = p.get("entryDate") or ""
+        if bd and bd > (j.get("dataDate") or ""):
+            print("::error::持仓 %s 买入日 %s 晚于数据日" % (p.get("code"), bd))
+            ok = False
+        if (p.get("heldDays") if p.get("heldDays") is not None else -1) < 0:
+            print("::error::持仓 %s heldDays 为负" % p.get("code"))
+            ok = False
 if not ok:
     sys.exit(1)
 print("OK")
