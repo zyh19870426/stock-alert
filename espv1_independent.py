@@ -53,6 +53,7 @@ KL_DIR = os.path.join(CACHE, "kline")
 DATA_DIR = os.environ.get("ESP_DATA_DIR") or os.path.join(BASE, "espv1-daily", "data")
 POS_FILE = os.path.join(DATA_DIR, "positions.json")
 PLAN_OUT = os.path.join(DATA_DIR, "plan.json")
+LEDGER_FILE = os.path.join(DATA_DIR, "ledger.json")   # 模拟持仓账本（脱离真实持仓/QMT，逐日滚动）
 # 只读对比用；云端没有 QMT，自然跳过
 QMT_STATE = os.environ.get("ESP_QMT_STATE") or r"D:\迅投极速策略交易系统交易终端华鑫证券QMT模拟\python\espv1_state.json"
 
@@ -549,6 +550,17 @@ def norm_sym(code):
 
 
 def weekdays_between(a, b):
+    """a/b 可为 date 或 'YYYY-MM-DD' 字符串。"""
+    if isinstance(a, str):
+        try:
+            a = datetime.date.fromisoformat(a)
+        except Exception:
+            return None
+    if isinstance(b, str):
+        try:
+            b = datetime.date.fromisoformat(b)
+        except Exception:
+            return None
     if not a or not b:
         return None
     n, d = 0, a
@@ -566,6 +578,211 @@ def next_trade_date(d):
         if x.weekday() < 5:
             return x
     return None
+
+
+# ============================================================================
+#  模拟持仓账本：脱离真实持仓/QMT，由「待买成功买入」逐日滚动推演
+#  - pending：信号日选出的待买批次，buyDate=下一交易日才买入
+#  - positions：持仓（成本=买入日开盘价），按日线收盘判定持有/卖出
+#  - closed：已卖出历史（含原因与盈亏）
+# ★ 幂等：同一 dataDate 反复跑，买入/卖出结果完全一致（按 code+buyDate 去重）
+# ============================================================================
+def ledger_empty():
+    return {"schema": 1, "asOf": None, "positions": [], "pending": [], "closed": []}
+
+
+def load_ledger():
+    if os.path.exists(LEDGER_FILE):
+        try:
+            j = json.load(io.open(LEDGER_FILE, encoding="utf-8"))
+            if isinstance(j, dict) and j.get("schema") == 1:
+                for k in ("positions", "pending", "closed"):
+                    if not isinstance(j.get(k), list):
+                        j[k] = []
+                return j
+        except Exception:
+            pass
+    return ledger_empty()
+
+
+def save_ledger(led):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with io.open(LEDGER_FILE, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(led, f, ensure_ascii=False, indent=1)
+
+
+def date_idx(dates, d):
+    """返回 d 在 dates 中的下标；d 不在（停牌/非交易日）返回最近一个 <= d 的下标。"""
+    if not d:
+        return None
+    best = None
+    for i, x in enumerate(dates):
+        if x <= d:
+            best = i
+        else:
+            break
+    return best
+
+
+def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
+    """把账本推进到数据日 today_str。
+    1) pending 里 buyDate<=today 的按买入日开盘价买入；2) 持仓按当日收盘判定；
+    3) 卖出移入 closed；4) 本次候选写入 pending（buyDate=target）。
+    return (positions_out, events)
+    """
+    events = []
+    buy_date = today_str
+
+    # ---- 1) 买入：上次 pending 中 buyDate <= 数据日的 ----
+    still_pending = []
+    held_codes = {p["code"] for p in led["positions"]}
+    closed_buys = {(c["code"], c["buyDate"]) for c in led["closed"]}
+    for b in led["pending"]:
+        bd = b.get("buyDate") or ""
+        already = (b["code"] in held_codes) or ((b["code"], bd) in closed_buys)
+        if not bd or bd > buy_date or already:
+            if already:
+                events.append("跳过重复买入 %s（已在持仓/历史）" % b["code"])
+            else:
+                still_pending.append(b)   # 还没到买入日，保留
+            continue
+        s = stocks.get(b["code"])
+        ti = date_idx(dates, bd)
+        op = None
+        if s and ti is not None and ti < len(s["o"]) and s["has"][ti]:
+            op = s["o"][ti]
+        if not op or op <= 0:
+            events.append("%s 买入日 %s 无开盘价，本次不买入（保留待买）" % (b["code"], bd))
+            still_pending.append(b)
+            continue
+        cost = op / 100.0
+        hi = op
+        if s and ti is not None:
+            seg = [s["h"][k] for k in range(ti, min(N, len(s["h"]))) if s["has"][k] and s["h"][k] > 0]
+            if seg:
+                hi = max(seg)
+        shares = int(budget // cost // 100 * 100) if cost > 0 else 0
+        led["positions"].append({
+            "code": b["code"], "name": b.get("name") or "",
+            "buyDate": bd, "buyPrice": round(cost, 2), "cost": round(cost, 2),
+            "shares": shares, "highWater": round(hi / 100.0, 2),
+            "signalDate": b.get("signalDate") or "", "auto": True,
+        })
+        held_codes.add(b["code"])
+        events.append("买入 %s %s：%s 开盘 %.2f × %d股" %
+                      (b["code"], b.get("name") or "", bd, cost, shares))
+    led["pending"] = still_pending
+
+    # ---- 2) 持仓判定：以数据日 today_str 收盘价对齐 QMT 卖出顺序 ----
+    keep = []
+    ti = date_idx(dates, buy_date)
+    for p in led["positions"]:
+        code = p["code"]
+        s = stocks.get(code)
+        cost_c = jsround(float(p["cost"]) * 100)
+        hw_c = jsround(float(p.get("highWater") or p["cost"]) * 100)
+        stop_c = jsround(cost_c * (1 - P["stopLossPct"] / 100.0))
+        trail_c = jsround(hw_c * (1 - P["trailPct"] / 100.0))
+        held_days = weekdays_between(p.get("buyDate"), buy_date)
+        if held_days is None:
+            held_days = 0
+        r = {"code": code, "name": p.get("name") or "", "buyDate": p.get("buyDate"),
+             "cost": round(cost_c / 100.0, 2), "shares": p.get("shares", 0),
+             "highWater": round(hw_c / 100.0, 2), "heldDays": held_days,
+             "stop": round(stop_c / 100.0, 2), "trail": round(trail_c / 100.0, 2),
+             "limitPct": limit_pct(code) * 100, "maxHoldDays": P["maxHoldDays"],
+             "sellable": held_days >= 1, "source": "ledger"}
+        reason = ""
+        close_c = None
+        if s and ti is not None and ti < N and s["has"][ti]:
+            close_c = s["c"][ti]
+            # 更新高水位（含当日最高）
+            if ti < len(s["h"]) and s["h"][ti] > hw_c:
+                hw_c = s["h"][ti]
+                r["highWater"] = round(hw_c / 100.0, 2)
+                trail_c = jsround(hw_c * (1 - P["trailPct"] / 100.0))
+                r["trail"] = round(trail_c / 100.0, 2)
+            prev_c = s["c"][ti - 1] if ti >= 1 and s["has"][ti - 1] else 0
+            lu_c = limit_up_cents(code, prev_c)
+            ld_c = limit_down_cents(code, prev_c)
+            # QMT 卖出顺序：跌停封死顺延 → 止损 → 回撤 → 封板持有 → 断板卖 → 到期卖
+            if close_c <= ld_c and ld_c > 0 and abs(close_c - ld_c) <= 5 and held_days >= 1:
+                r["state"] = "limitdown"
+            elif close_c <= stop_c and held_days >= 1:
+                reason = "止损"
+            elif close_c <= trail_c and held_days >= 1:
+                reason = "回撤"
+            elif lu_c > 0 and abs(close_c - lu_c) <= 5:
+                r["state"] = "sealed"
+            elif held_days >= 1 and lu_c > 0 and close_c < lu_c:
+                reason = "断板"
+            elif held_days >= P["maxHoldDays"]:
+                reason = "到期"
+            else:
+                r["state"] = "hold" if held_days >= 1 else "new"
+        else:
+            r["state"] = "new" if held_days < 1 else "hold"   # 行情缺失不误判卖出
+            events.append("%s 数据日无行情，保留持仓不误卖" % code)
+
+        if reason:
+            sell_c = close_c if close_c else cost_c
+            pnl = (sell_c - cost_c) / cost_c * 100 if cost_c else 0
+            rec = {"code": code, "name": p.get("name") or "",
+                   "buyDate": p.get("buyDate"), "sellDate": buy_date,
+                   "buyPrice": round(cost_c / 100.0, 2), "sellPrice": round(sell_c / 100.0, 2),
+                   "reason": reason, "pnlPct": round(pnl, 2), "heldDays": held_days,
+                   "auto": True}
+            key = (code, buy_date)
+            if key not in {(c["code"], c["sellDate"]) for c in led["closed"]}:
+                led["closed"].append(rec)
+                events.append("卖出 %s %s：%s %.2f（%s，%+.2f%%，持有%d日）" %
+                              (code, p.get("name") or "", buy_date, rec["sellPrice"],
+                               reason, pnl, held_days))
+        else:
+            keep.append(p)
+            r.setdefault("state", "hold")
+    led["positions"] = keep
+
+    # ---- 3) 本次候选写入 pending（下一交易日买入）----
+    if cand_out:
+        seen = {(b["code"], b.get("buyDate")) for b in led["pending"]}
+        for c in cand_out:
+            if (c["code"], target_str) in seen:
+                continue
+            led["pending"].append({
+                "code": c["code"], "name": c.get("name") or "",
+                "signalDate": buy_date, "buyDate": target_str,
+                "limitUp": c.get("limitUp"), "prevClose": c.get("prevClose"),
+                "amtRatio": c.get("amtRatio"), "amount": c.get("amount"),
+            })
+    led["asOf"] = buy_date
+
+    # ---- 4) 产出页面用的 positions ----
+    # ★ 关键时序：页面是给 targetDate（下一交易日）操作的，持有天数/可卖状态按 targetDate 算。
+    #   账本在 dataDate 收盘判定（买入当天 held=0 不卖），到 targetDate 已 T+1 可卖。
+    pos_out = []
+    for p in led["positions"]:
+        cost_c = jsround(float(p["cost"]) * 100)
+        hw_c = jsround(float(p.get("highWater") or p["cost"]) * 100)
+        stop_c = jsround(cost_c * (1 - P["stopLossPct"] / 100.0))
+        trail_c = jsround(hw_c * (1 - P["trailPct"] / 100.0))
+        held = weekdays_between(p.get("buyDate"), target_str)
+        if held is None:
+            held = weekdays_between(p.get("buyDate"), buy_date) or 0
+        pos_out.append({
+            "code": p["code"], "sym": norm_sym(p["code"]), "name": p.get("name") or "",
+            "shares": int(p.get("shares") or 0),
+            "cost": round(cost_c / 100.0, 2), "costC": cost_c,
+            "highWater": round(hw_c / 100.0, 2), "highWaterC": hw_c,
+            "entryDate": p.get("buyDate") or "",
+            "heldDays": held, "sellable": held >= 1,
+            "stop": round(stop_c / 100.0, 2), "stopC": stop_c,
+            "trail": round(trail_c / 100.0, 2), "trailC": trail_c,
+            "limitPct": limit_pct(p["code"]) * 100, "maxHoldDays": P["maxHoldDays"],
+            "overdue": held >= P["maxHoldDays"], "source": "ledger",
+        })
+    pos_out.sort(key=lambda x: x["code"])
+    return pos_out, events
 
 
 def build_positions(pos_raw, today, trade_dates):
@@ -838,7 +1055,16 @@ def main():
             "limitUpIf5": round(jsround(prev_c * 1.05) / 100.0, 2) if has_st else None,
         })
 
-    positions = build_positions(load_positions(), today, dates)
+    # ★ 账本滚动：持仓全部来自「待买成功买入」推演，不再读真实 positions.json
+    budget = float(os.environ.get("ESP_BUY_BUDGET") or 430000)
+    led = load_ledger()
+    today_str = dates[-1]
+    target_str = target.isoformat()
+    positions, led_events = roll_ledger(led, cand_out, dates, stocks, N,
+                                        today_str, target_str, budget)
+    save_ledger(led)
+    for ev in led_events:
+        log("     [账本] " + ev)
 
     indep = {
         "gate": {
@@ -850,6 +1076,7 @@ def main():
     qc = qmt_compare(indep, gate_full=gate, cand_date=dates[-1])
 
     notes = []
+    notes.append("持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关")
     if missing:
         notes.append("日线缺 %d 只（停牌/退市/新股），不影响闸门主样本" % missing)
     if STATS["cache"] or STATS["fail"]:
@@ -900,7 +1127,7 @@ def main():
             "kline": "sina",
             "quotePage": "sina(hq.sinajs.cn)",
             "lhb": "eastmoney",
-            "positions": "local positions.json",
+            "positions": "sim ledger (待买成功买入推演, 成本=买入日开盘价)",
             "qmt": "compare-only",
         },
         "lhbWindow": {
@@ -939,6 +1166,14 @@ def main():
         },
         "candidates": cand_out,
         "positions": positions,
+        "ledger": {
+            "asOf": led.get("asOf"),
+            "pending": led.get("pending") or [],
+            "closed": (led.get("closed") or [])[-20:],
+            "events": led_events,
+            "buyBasis": "买入日开盘价（假设待买全部成功买入）",
+            "budget": budget,
+        },
         "qmtCompare": qc,
         "notes": notes,
         "caliber": {
