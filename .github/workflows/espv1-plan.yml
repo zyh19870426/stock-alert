@@ -60,7 +60,7 @@ jobs:
 
       - name: Commit data
         run: |
-          for f in espv1-daily/data/plan.json; do [ -f "$f" ] && git add "$f"; done
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then echo "数据无变化（非交易日或同日重跑）"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -78,6 +78,7 @@ jobs:
       - name: Purge jsDelivr cache
         run: |
           curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/plan.json" || true
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/ledger.json" || true
           echo purged
 
       # 失败也要能看到原因（云端跑不了本来就没法看日志）：日志单独落盘提交
