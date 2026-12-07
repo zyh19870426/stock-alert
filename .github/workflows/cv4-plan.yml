@@ -28,7 +28,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: cv4-plan
+  # 组名带版本：旧 run 卡死时不阻塞新代码验收；定时逻辑不变
+  group: cv4-plan-v3
   cancel-in-progress: false
 
 env:

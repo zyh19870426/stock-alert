@@ -138,10 +138,19 @@ def sina_list(node, num=100):
         url = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
                "Market_Center.getHQNodeData?page=%d&num=%d&sort=symbol&asc=1&node=%s"
                "&symbol=&_s_r_a=page" % (page, num, node))
-        try:
-            txt = http_text(url)
-        except Exception as e:
-            log("  板块 %s 第 %d 页失败：%s" % (node, page, e))
+        # 页级重试：云端曾在第 9 页 SSL 握手超时后直接 break，池只剩 411 只被断言红灯
+        txt, last_err = None, None
+        for att in range(3):
+            try:
+                txt = http_text(url, tries=1, timeout=20)
+                break
+            except Exception as e:
+                last_err = e
+                if att < 2:
+                    time.sleep(3 * (att + 1))       # 3s / 6s 退避
+        if txt is None:
+            log("  板块 %s 第 %d 页三次失败：%s（池不完整，断言会红灯，不放行）"
+                % (node, page, last_err))
             break
         txt = txt.strip()
         if not txt or txt in ("[]", "null"):
@@ -327,9 +336,11 @@ def sina_kline(sym, count=KLINE_N):
     bars = []
     for r in j:
         try:
+            # ★单位对齐：新浪 volume=股，腾讯/东财 qfq 的 v=手；不除 100 会让
+            # close*volume（250日均额）差 100 倍，冷清档 q33 判定失真。
             bars.append({"d": str(r["day"])[:10], "o": float(r["open"]),
                          "c": float(r["close"]), "h": float(r["high"]),
-                         "l": float(r["low"]), "v": float(r["volume"])})
+                         "l": float(r["low"]), "v": float(r["volume"]) / 100.0})
         except Exception:
             continue
     if not bars:
@@ -338,7 +349,7 @@ def sina_kline(sym, count=KLINE_N):
 
 
 def kline(sym, count=KLINE_N, fetch=True):
-    """日线：腾讯 → 东财 → 新浪 三源；先剔掉当日未完成的那根再落缓存。
+    """日线：新浪 → 腾讯 → 东财 三源；先剔掉当日未完成的那根再落缓存。
     三源全失败才计入 failed，并打印每源错误（禁止静默失败）。"""
     fp = _cache_path(sym)
     if os.path.isfile(fp) and (_cache_ok(fp) or not fetch):
@@ -355,8 +366,10 @@ def kline(sym, count=KLINE_N, fetch=True):
 
     today = datetime.datetime.now().strftime("%Y-%m-%d")
     errs = []
-    # 腾讯优先（qfq 口径最贴 QMT）；东财偶发 RemoteDisconnected；新浪是 ESP-V1 云端已验证通道
-    for src, fn in (("tx", tx_kline), ("em", em_kline), ("sina", sina_kline)):
+    # 新浪优先：ESP-V1 云端同通道 4605 只 0 失败 / 796s；腾讯/东财在云端出口 IP 上
+    # 大面积握手超时，放前面会让每只票先耗满两次超时才轮到新浪（实测 run 卡死）。
+    # 三源口径均为日线；CV4 引擎文件头已声明前复权算法差异边界，参数/规则不变。
+    for src, fn in (("sina", sina_kline), ("tx", tx_kline), ("em", em_kline)):
         try:
             bars = fn(sym, count)
             # 盘中取到的最后一根是未完成日线 → 剔除，避免用半根 bar 判信号

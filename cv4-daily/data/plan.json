@@ -1,0 +1,112 @@
+{
+ "schema": 3,
+ "strategy": "CV4",
+ "version": "1.3",
+ "engine": "independent",
+ "generatedAt": "2026-12-07T13:30:10+08:00",
+ "dataDate": "2026-12-04",
+ "targetDate": "2026-12-07",
+ "elapsedSec": 943.2,
+ "gate": {
+  "open": false,
+  "benchPrevClose": 4059.93,
+  "benchMA60": 4207.66,
+  "note": "沪深300 前收 4059.93 MA60 4207.66 → 关"
+ },
+ "params": {
+  "slots": 12,
+  "tp": 15.0,
+  "hold": 90,
+  "pullback": 2.0,
+  "wait": 10,
+  "buyBand": 2.0,
+  "coldQ": 0.33,
+  "capital": 1000000.0
+ },
+ "q33": 1160747.542520002,
+ "dataHealth": {
+  "poolTotal": 4424,
+  "scanned": 4355,
+  "fresh": 4425,
+  "cached": 138,
+  "failed": 0,
+  "failRate": 0.0,
+  "level": "fresh",
+  "hs300": 283
+ },
+ "signals": {
+  "cold": 3,
+  "hs300": 4,
+  "list": [
+   {
+    "code": "600004",
+    "name": "白云机场",
+    "refDate": "2026-12-04",
+    "refPrice": 8.04,
+    "dd": -4.4
+   },
+   {
+    "code": "603680",
+    "name": "今创集团",
+    "refDate": "2026-12-04",
+    "refPrice": 11.11,
+    "dd": -5.61
+   },
+   {
+    "code": "603899",
+    "name": "晨光股份",
+    "refDate": "2026-12-04",
+    "refPrice": 23.02,
+    "dd": -3.6
+   },
+   {
+    "code": "002142",
+    "name": "宁波银行",
+    "refDate": "2026-12-04",
+    "refPrice": 35.11,
+    "dd": -3.78
+   },
+   {
+    "code": "002714",
+    "name": "牧原股份",
+    "refDate": "2026-12-04",
+    "refPrice": 43.0,
+    "dd": -7.71
+   },
+   {
+    "code": "600009",
+    "name": "上海机场",
+    "refDate": "2026-12-04",
+    "refPrice": 23.8,
+    "dd": -4.8
+   },
+   {
+    "code": "603899",
+    "name": "晨光股份",
+    "refDate": "2026-12-04",
+    "refPrice": 23.02,
+    "dd": -3.6
+   }
+  ]
+ },
+ "buys": [],
+ "sells": [],
+ "positions": [],
+ "watch": [],
+ "closed": [],
+ "notes": [
+  "600004 回踩触发但闸门【关】→ 机会作废",
+  "603680 回踩触发但闸门【关】→ 机会作废",
+  "603899 回踩触发但闸门【关】→ 机会作废",
+  "002142 回踩触发但闸门【关】→ 机会作废",
+  "002714 回踩触发但闸门【关】→ 机会作废",
+  "600009 回踩触发但闸门【关】→ 机会作废"
+ ],
+ "ledger": {
+  "asOf": "2026-12-04",
+  "positions": 0,
+  "pending": 0,
+  "watch": 0,
+  "closed": 0
+ }
+}
