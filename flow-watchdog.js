@@ -24,7 +24,11 @@ const { spawnSync } = require('child_process')
 
 const TOKEN = process.env.GITHUB_TOKEN
 const REPO = process.env.GITHUB_REPOSITORY
-const WF = 'flow-daily.yml'
+/* ⚠️ 必须是**文件名** flow.yml，不是 workflow 的 name（flow-daily）：REST API 的
+ * /actions/workflows/{workflow_id}/... 只认文件名或数字 id，传 name 一律 404
+ * （2026-12-07 本机实测踩到 —— 那样 watchdog 的"查是否在跑"永远失败，
+ * 拉起分支根本走不通，等于这层兜底白写）。 */
+const WF = 'flow.yml'
 const DIR = __dirname
 
 function log(s) { console.log('[watchdog] ' + s) }
