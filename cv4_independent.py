@@ -294,7 +294,7 @@ def tx_kline(sym, count=KLINE_N):
     """腾讯前复权日线（备用源）"""
     url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
            "?param=%s,day,,,%d,qfq" % (sym, count))
-    j = curl_json(url, timeout=15)
+    j = http_json(url, tries=1, timeout=12)
     d = ((j or {}).get("data") or {}).get(sym) or {}
     arr = d.get("qfqday") or d.get("day") or []
     bars = []
@@ -328,7 +328,8 @@ def kline(sym, count=KLINE_N, fetch=True):
 
     today = datetime.datetime.now().strftime("%Y-%m-%d")
     errs = []
-    for src, fn in (("em", em_kline), ("tx", tx_kline)):
+    # 云端实测：腾讯成功率高（3/3），东财偶发 RemoteDisconnected（1/3）→ 腾讯优先
+    for src, fn in (("tx", tx_kline), ("em", em_kline)):
         try:
             bars = fn(sym, count)
             # 盘中取到的最后一根是未完成日线 → 剔除，避免用半根 bar 判信号
@@ -554,13 +555,13 @@ def run(fetch=True, sample=0, out=None):
         return r["code"], f, j["bars"]
 
     done = 0
-    with cf.ThreadPoolExecutor(max_workers=6) as ex:
+    with cf.ThreadPoolExecutor(max_workers=10) as ex:
         for code, f, bars in ex.map(work, pool):
             done += 1
             if f and bars:
                 feats[code] = f
                 bars_by_code[code] = bars
-            if done % 500 == 0:
+            if done % 1000 == 0:
                 log("  取数进度 %d/%d（新取 %d / 缓存 %d / 失败 %d）"
                     % (done, len(pool), STATS["fresh"], STATS["cached"], STATS["failed"]))
 
