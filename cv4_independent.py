@@ -72,6 +72,9 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/122.0 Safari/537.36")
 
 STATS = {"fresh": 0, "cached": 0, "failed": 0, "poolTotal": 0}
+# 数据源熔断（见 kline()）：连续网络失败计数 / 本轮已停用的源
+SRC_DOWN = {}
+SRC_DEAD = set()
 
 
 def log(msg):
@@ -282,7 +285,7 @@ def em_kline(sym, count=KLINE_N):
     url = ("https://82.push2his.eastmoney.com/api/qt/stock/kline/get?secid=%s"
            "&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
            "&klt=101&fqt=1&end=20500101&lmt=%d" % (_em_secid(sym), count))
-    j = curl_json(url, timeout=20)
+    j = curl_json(url, timeout=8)
     data = (j or {}).get("data") or {}
     rows = data.get("klines") or []
     bars = []
@@ -305,10 +308,10 @@ def tx_kline(sym, count=KLINE_N):
     url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
            "?param=%s,day,,,%d,qfq" % (sym, count))
     try:
-        j = http_json(url, tries=1, timeout=12)
+        j = http_json(url, tries=1, timeout=6)
     except Exception:
-        time.sleep(3.0)                     # 腾讯偶发限流（501），退避后再试一次
-        j = http_json(url, tries=1, timeout=12)
+        time.sleep(1.5)                     # 腾讯偶发限流（501），退避后再试一次
+        j = http_json(url, tries=1, timeout=6)
     d = ((j or {}).get("data") or {}).get(sym) or {}
     arr = d.get("qfqday") or d.get("day") or []
     bars = []
@@ -330,7 +333,7 @@ def sina_kline(sym, count=KLINE_N):
     返回字段统一成 {d,o,h,l,c,v}；新浪 day/open/high/low/close/volume 为字符串。"""
     url = ("https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService"
            ".getKLineData?symbol=%s&scale=240&ma=no&datalen=%d" % (sym, count))
-    j = http_json(url, tries=2, timeout=15)
+    j = http_json(url, tries=1, timeout=10)
     if not isinstance(j, list) or not j:
         raise ValueError("sina no bars")
     bars = []
@@ -350,7 +353,12 @@ def sina_kline(sym, count=KLINE_N):
 
 def kline(sym, count=KLINE_N, fetch=True):
     """日线：新浪 → 腾讯 → 东财 三源；先剔掉当日未完成的那根再落缓存。
-    三源全失败才计入 failed，并打印每源错误（禁止静默失败）。"""
+    三源全失败才计入 failed，并打印每源错误（禁止静默失败）。
+
+    ★2026-12-07 熔断：云端整轮 4400 只票，若某源（尤其是腾讯/东财）出口 IP 被限流，
+      每只票都要空等 6~8 秒超时，一轮能跑 57 分钟（实测 3461s）甚至超时取消。
+      这里按源计数：连续 25 次「网络类」失败就本轮停用该源；
+      「无 K 线」（停牌/退市/新股）属个股问题，不计入熔断，避免误杀数据源。"""
     fp = _cache_path(sym)
     if os.path.isfile(fp) and (_cache_ok(fp) or not fetch):
         try:
@@ -370,8 +378,12 @@ def kline(sym, count=KLINE_N, fetch=True):
     # 大面积握手超时，放前面会让每只票先耗满两次超时才轮到新浪（实测 run 卡死）。
     # 三源口径均为日线；CV4 引擎文件头已声明前复权算法差异边界，参数/规则不变。
     for src, fn in (("sina", sina_kline), ("tx", tx_kline), ("em", em_kline)):
+        if src in SRC_DEAD:
+            errs.append("%s:skipped" % src)
+            continue
         try:
             bars = fn(sym, count)
+            SRC_DOWN[src] = 0               # 任一成功即清零
             # 盘中取到的最后一根是未完成日线 → 剔除，避免用半根 bar 判信号
             if bars and bars[-1]["d"] == today and not _after_close():
                 bars = bars[:-1]
@@ -384,6 +396,12 @@ def kline(sym, count=KLINE_N, fetch=True):
             return {"sym": sym, "bars": bars, "src": src}
         except Exception as e:
             errs.append("%s:%r" % (src, e))
+            if not isinstance(e, ValueError):
+                SRC_DOWN[src] = SRC_DOWN.get(src, 0) + 1
+                if SRC_DOWN[src] >= 25 and src not in SRC_DEAD:
+                    SRC_DEAD.add(src)
+                    log("  ★ 数据源 %s 连续网络失败 %d 次 → 本轮停用（避免每只票空等超时）"
+                        % (src, SRC_DOWN[src]))
             time.sleep(0.15)
     STATS["failed"] += 1
     log("  %s 三源全失败：%s" % (sym, " | ".join(errs)))
@@ -608,14 +626,14 @@ def run(fetch=True, sample=0, out=None):
                         % (tag, done, len(todo), STATS["fresh"],
                            STATS["cached"], STATS["failed"]))
 
-    sweep(pool, 8, "取数进度")
+    sweep(pool, 12, "取数进度")
     # 限流/超时都是瞬时的：失败票隔 25 秒再补取两轮，避免把「暂时取不到」当成「没有数据」
     for rnd in (1, 2):
         missing = [r for r in pool if r["code"] not in feats]
         if len(missing) <= 2:
             break
-        log("  补取第 %d 轮：%d 只（等待 25s 让限流恢复）" % (rnd, len(missing)))
-        time.sleep(25)
+        log("  补取第 %d 轮：%d 只（等待 15s 让限流恢复）" % (rnd, len(missing)))
+        time.sleep(15)
         sweep(missing, 4, "补取%d" % rnd)
 
     q33 = quantile_cold([f["av"] for f in feats.values() if f.get("av")])

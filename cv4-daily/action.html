@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b2430">
 <title>CV4 操作清单</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <script>
 /* 同域子路径必须带 sharecode，否则 403 */
 (function(){
@@ -128,7 +129,7 @@ button.refresh{display:block;width:100%;margin:0 0 12px;padding:11px;border-radi
   </div>
 
   <div class="card">
-    <h2>明日挂单（限价买） <span class="r" id="buyMeta"></span></h2>
+    <h2 id="buyTitle">明日挂单（限价买） <span class="r" id="buyMeta"></span></h2>
     <div id="buyBox"></div>
   </div>
 
@@ -151,7 +152,14 @@ button.refresh{display:block;width:100%;margin:0 0 12px;padding:11px;border-radi
 </div>
 
 <script>
-var P=null, Q={}, QTS=0, SRC='', SHARECODE=window.__SHARECODE__||''
+var P=null, PRAW=null, Q={}, QTS=0, SRC='', SHARECODE=window.__SHARECODE__||''
+/* ★2026-12-07 自动同步：原来本页连一个定时器都没有（只有手动按钮），
+   手机放着不动就永远停在打开时的数据。现在清单/行情各自定时自动拉取。 */
+var PLAN_CHECK_TS=0, PLAN_OK_TS=0, PLAN_FAILS=0, PLAN_SYNCING=false, QBUSY=false, LASTQ=0
+var PLAN_GAP_MS=(function(){var m=/[?&]planGap=(\d+)/.exec(location.search);var v=m?Number(m[1]):0
+  return (v>=3000&&v<=1800000)?v:90000})()
+var QUOTE_GAP_MS=(function(){var m=/[?&]quoteGap=(\d+)/.exec(location.search);var v=m?Number(m[1]):0
+  return (v>=3000&&v<=600000)?v:15000})()
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -220,9 +228,12 @@ function render(){
   var g=P.gate||{}, open=!!g.open
   var tradeDay=isTradeDay(), today=curDate()
   var stale=(P.targetDate&&today>P.targetDate)
+  /* 收盘后还没拿到「目标日=下一交易日」的新清单：属于正常等待，不是错误 */
+  var awaiting=isTradeDay()&&nowHM()>='1505'&&P.dataDate&&P.dataDate<today&&!stale
 
   $('stamp').innerHTML='今天 '+esc(today)+'<br>'+(stale?'数据待更新（目标日 '+esc(P.targetDate)+' 已过）'
     :('目标交易日 '+esc(P.targetDate)+' · 清单生成于 '+esc(String(P.generatedAt||'').slice(5,16).replace('T',' '))))
+    +(PLAN_CHECK_TS?('<br>自动同步 · 上次检查 '+esc(new Date(PLAN_CHECK_TS).toTimeString().slice(0,8))+(PLAN_FAILS?'（源不可达，沿用上次）':'')):'')
 
   /* 闸门 */
   var h='<div class="hero '+(open?'':'pause')+'">'
@@ -246,6 +257,11 @@ function render(){
   })
   if(!open&&(P.buys||[]).length)
     al.push('闸门已关 → 今晚新信号全部作废，下面「明日挂单」不执行')
+  if(stale)
+    al.push('清单目标日 '+esc(P.targetDate)+' 已过 —— 云端新清单尚未生成；本页每 '+
+      Math.max(1,Math.round(gaps().p/60000))+' 分钟自动重试，生成后自动换新')
+  else if(awaiting)
+    al.push('今日收盘数据已出，云端 15:45 复算 —— 新的次日挂单会自动出现，无需手动刷新')
   if(al.length){
     $('alerts').innerHTML=al.map(function(x){return '<div class="alert">'+x+'</div>'}).join('')
   }else{
@@ -291,8 +307,11 @@ function render(){
   }
   $('posBox').innerHTML=ph
 
-  /* 明日挂单 */
+  /* 挂单（目标日是今天还是明天，决定标题） */
   var buys=P.buys||[]
+  var buyToday=(P.targetDate===today)
+  if($('buyTitle'))$('buyTitle').innerHTML=(buyToday?'今日挂单（目标日=今天）':'明日挂单（限价买）')
+    +' <span class="r" id="buyMeta"></span>'
   $('buyMeta').textContent=buys.length?(buys.length+' 只 · 开盘挂限价，全天有效'):''
   if(!buys.length){
     $('buyBox').innerHTML='<div class="empty">'+(open
@@ -381,48 +400,105 @@ function render(){
     +' · 覆算耗时 '+esc(P.elapsedSec||'—')+' 秒'
     +'<br>CV4 v1.3：12 只等权 · 回踩 '+P.params.pullback+'% 限价买 · 涨 '+P.params.tp
     +'% 止盈 · 满 '+P.params.hold+' 交易日离场 · <b>无价格止损、无移动止盈、不换仓</b>'
+    +'<br>买入当日 T+1 不可卖，止盈从次日起判定（与实盘一致；回测口径允许当日成交）'
     +'<br>信号：本机独立复算（腾讯前复权日线 / 新浪全市场 / 东财沪深300），不依赖 QMT'
     +'<br>清单来源：'+esc(SRC||'—')+' · 现价：腾讯行情'
     +(QTS?('（'+esc(new Date(QTS).toTimeString().slice(0,5))+'）'):'')
+    +'<br>自动同步：清单 '+(PLAN_OK_TS?('上次成功 '+esc(new Date(PLAN_OK_TS).toTimeString().slice(0,8))):'未成功')
+    +(PLAN_FAILS?('（<span style="color:#b45309">失败 '+PLAN_FAILS+' 次，沿用上次清单</span>'):'')
+    +' · 每 '+Math.max(1,Math.round(gaps().p/60000))+' 分钟查三源；切回前台立即同步'
 }
 
-/* ---------------- 刷新 ---------------- */
+/* ---------------- 刷新行情 ---------------- */
 function refresh(){
-  if(!P)return Promise.resolve()
+  if(!P||QBUSY)return Promise.resolve(false)
   var codes=(P.positions||[]).map(function(p){return p.code})
     .concat((P.buys||[]).map(function(b){return b.code}))
     .concat((P.watch||[]).map(function(x){return x.code}))
+  if(!codes.length){render();return Promise.resolve(false)}
+  QBUSY=true
   return fetchQuotes(codes).then(function(q){
+    QBUSY=false
     if(q&&Object.keys(q).length){Q=q;QTS=Date.now()}
     render()
-  })
+    return true
+  }).catch(function(){QBUSY=false;render();return false})
 }
 
-Promise.all(PLAN_SOURCES.map(loadOne)).then(function(list){
-  var ok=list.filter(function(x){return x&&x.j&&x.j.schema===3})
-  if(!ok.length){
-    $('stamp').textContent='加载失败'
-    $('hero').className='hero warn'
-    $('hero').innerHTML='<div class="k">数据</div><div class="v">取不到 plan.json</div>'
-      +'<div class="d">三个来源（本地站点 / 云端 CDN / 云端直连）都没拿到 · 检查网络或稍后刷新</div>'
-    return null
-  }
-  ok.sort(function(a,b){return planNewer(a.j,b.j)?-1:1})
-  var j=ok[0].j
+/* ---------------- 清单自动同步 ---------------- */
+function loadPlan(){
+  return Promise.all(PLAN_SOURCES.map(loadOne)).then(function(list){
+    var ok=list.filter(function(x){return x&&x.j&&x.j.schema===3})
+    if(!ok.length)return null
+    ok.sort(function(a,b){return planNewer(a.j,b.j)?-1:1})
+    return {best:ok[0], tags:ok.map(function(x){return x.tag})}
+  })
+}
+function applyPlan(r){
+  var j=r.best.j
+  PRAW=j
   P={dataDate:j.dataDate,targetDate:j.targetDate,generatedAt:j.generatedAt,
      gate:j.gate||{},params:j.params||{},health:j.dataHealth||{},
      buys:j.buys||[],sells:j.sells||[],positions:j.positions||[],
      watch:j.watch||[],closed:j.closed||[],notes:j.notes||[],
      ledger:j.ledger||{},q33:j.q33,signals:j.signals||{},elapsedSec:j.elapsedSec}
-  SRC=ok[0].tag+(ok.length>1?('（另有 '+ok.slice(1).map(function(x){return x.tag}).join('/')+'）'):'')
+  var others=r.tags.filter(function(t){return t!==r.best.tag})
+  SRC=r.best.tag+(others.length?('（另有 '+others.join('/')+'）'):'')
   render()
-  return refresh()
-})
+}
+function syncPlan(){
+  if(PLAN_SYNCING)return Promise.resolve(false)
+  PLAN_SYNCING=true
+  PLAN_CHECK_TS=Date.now()
+  return loadPlan().then(function(r){
+    PLAN_SYNCING=false
+    if(!r){
+      PLAN_FAILS++
+      if(!P){
+        $('stamp').textContent='加载失败'
+        $('hero').className='hero warn'
+        $('hero').innerHTML='<div class="k">数据</div><div class="v">取不到 plan.json</div>'
+          +'<div class="d">三个来源（本地站点 / 云端 CDN / 云端直连）都没拿到 · 本页每 90 秒自动重试</div>'
+      }else render()
+      return false
+    }
+    PLAN_FAILS=0
+    PLAN_OK_TS=Date.now()
+    if(!PRAW||planNewer(r.best.j,PRAW)){applyPlan(r);return true}
+    render()
+    return false
+  }).catch(function(){PLAN_SYNCING=false;PLAN_FAILS++;if(P)render();return false})
+}
+
+/* 行情：盘中 15s / 盘后 60s；清单：收盘后 90s 查一次，其它时段 5 分钟 */
+function gaps(){
+  var d=new Date(), hm=d.getHours()*100+d.getMinutes(), wd=d.getDay()
+  var session=(wd>=1&&wd<=5)&&((915<=hm&&hm<=1135)||(1255<=hm&&hm<=1505))
+  var closing=(hm>=1500||hm<100)
+  return {q:session?QUOTE_GAP_MS:60000, p:closing?PLAN_GAP_MS:300000}
+}
+var TIMER=null
+function schedule(){
+  clearInterval(TIMER)
+  TIMER=setInterval(function(){
+    if(document.hidden)return
+    var now=Date.now(), g=gaps()
+    if(now-LASTQ>=g.q){LASTQ=now;refresh()}
+    if(now-PLAN_CHECK_TS>=g.p){syncPlan()}
+  },5000)
+}
+syncPlan().then(function(){return refresh()}).then(function(){schedule()})
 
 $('btnRefresh').addEventListener('click',function(){
-  var b=this;b.textContent='刷新中…'
-  refresh().then(function(){b.textContent='↻ 刷新现价'})
+  var b=this;b.textContent='同步中…'
+  syncPlan().then(function(){return refresh()}).then(function(){b.textContent='↻ 刷新现价'})
 })
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden)return
+  syncPlan().then(function(){return refresh()})
+})
+window.addEventListener('pageshow',function(){ syncPlan().then(function(){return refresh()}) })
+window.addEventListener('online',function(){ syncPlan().then(function(){return refresh()}) })
 </script>
 </body>
 </html>

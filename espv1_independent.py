@@ -999,7 +999,9 @@ def main():
            gate["consecNow"], gate["needConsec"], "停手" if gate["paused"] else "放行"))
 
     log("[5/5] 选股…")
-    held = {c for c in load_positions().keys()}
+    # ★ 选股排除"已持有"：用模拟账本持仓（与卖出判定同源），不再读真实 positions.json
+    led = load_ledger()
+    held = {p["code"] for p in led.get("positions", [])}
     held_bare = {c.split(".")[0] for c in held}
     lhb_in_window, bj_now = lhb_window_ok()
     lhb_blocked = ""
@@ -1057,7 +1059,6 @@ def main():
 
     # ★ 账本滚动：持仓全部来自「待买成功买入」推演，不再读真实 positions.json
     budget = float(os.environ.get("ESP_BUY_BUDGET") or 430000)
-    led = load_ledger()
     today_str = dates[-1]
     target_str = target.isoformat()
     positions, led_events = roll_ledger(led, cand_out, dates, stocks, N,

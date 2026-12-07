@@ -1,16 +1,18 @@
 name: cv4-plan
 
-# ★2026-12-07 新增：CV4 v1.3 每日操作清单（云端独立复算，不依赖本机、不依赖 QMT）
+# ★2026-12-07 新增；同日改为「每小时触发 + 闸门判定」
 #
-# 与 espv1-plan.yml 的关系：同一套架构（Python 纯标准库引擎 + 页面读 plan.json），
-# 但规则、参数、账本、目标目录全部独立：
+# 为什么改（当天实测）：
+#   cv4-plan 建好后 8 次运行全是 workflow_dispatch（手动），schedule 一次都没触发；
+#   手动那几次 4 次「Commit data」推送被拒失败、4 次超时被取消（引擎跑 57 分钟），
+#   唯一成功的一次是 13:14（盘中）——产出的清单 dataDate=12-04（上一交易日），
+#   收盘后没人再算，页面当天看到的就一直是盘中那份。
+#   ⇒ 改成每小时第 47 分触发，plan_gate.py 判断：未到 15:05 跳过 / 今天收盘后已成功跳过 /
+#     今天试了 3 次仍无当日数据跳过。定时被推迟多久都能补上，且不重复跑。
+#
+# 规则、参数、账本、目标目录与 ESP-V1 完全独立：
 #   espv1-daily/data/plan.json  ← ESP-V1（打板，18:40 等龙虎榜）
 #   cv4-daily/data/plan.json    ← CV4（冷清档趋势回踩，收盘后即可算）
-#
-# ★时点：北京 15:45（UTC 07:45）+ 工作日 20:00（UTC 12:00）补跑。
-#   CV4 的信号只用日线（MA60 / 120日高点 / 250日均额），不依赖龙虎榜，
-#   所以收盘后（15:00）日线定稿即可算，15:45 留足数据落库时间。
-#   本仓 schedule 实测会系统性推迟，20:00 那次是兜底；同一数据日重复跑不会重复买卖（账本幂等）。
 #
 # 数据源：腾讯前复权日线 + 新浪全市场分页 + 新浪 hs300 成分（+ 东财镜像兜底）
 # 依赖：纯 Python 标准库，无 pip 安装。
@@ -20,15 +22,13 @@ name: cv4-plan
 
 on:
   schedule:
-    - cron: '45 7 * * 1-5'    # 北京 15:45（收盘后日线定稿）
-    - cron: '0 12 * * 1-5'    # 北京 20:00 补跑
-  workflow_dispatch:
+    - cron: '47 * * * *'      # 每小时第 47 分（与 espv1 的 :17 错开），是否真跑由 gate 决定
+  workflow_dispatch:          # 手动触发 = 强制复算
 
 permissions:
   contents: write
 
 concurrency:
-  # 组名带版本：旧 run 卡死时不阻塞新代码验收；定时逻辑不变
   group: cv4-plan-v3
   cancel-in-progress: false
 
@@ -47,45 +47,62 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: 闸门：这一小时要不要真跑
+        id: gate
+        run: |
+          python plan_gate.py --kind cv4 ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+
       - name: 生成 CV4 操作清单
+        if: steps.gate.outputs.run == 'true'
         run: |
           set -o pipefail
           mkdir -p cv4-daily/data
           python cv4_independent.py 2>&1 | tee cv4-daily/data/plan-run.log
 
       - name: Assert 产出有效
+        if: steps.gate.outputs.run == 'true'
         run: python assert-cv4.py
 
+      - name: 记录本次尝试
+        if: steps.gate.outputs.run == 'true'
+        run: python plan_gate.py --kind cv4 --stamp
+
       - name: Commit data
+        if: steps.gate.outputs.run == 'true'
         run: |
-          for f in cv4-daily/data/plan.json cv4-daily/data/cv4_ledger.json; do [ -f "$f" ] && git add "$f"; done
-          if git diff --cached --quiet; then echo "数据无变化（非交易日或同日重跑）"; exit 0; fi
+          for f in cv4-daily/data/plan.json cv4-daily/data/cv4_ledger.json cv4-daily/data/plan-stamp.json; do
+            [ -f "$f" ] && git add -f "$f"
+          done
+          if git diff --cached --quiet; then echo "数据无变化（同日重跑/非交易日）"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: cv4 plan $(date +%Y-%m-%d) [skip ci]"
           ok=0
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             if git push; then ok=1; break; fi
-            echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
-            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
+            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
             sleep $((i * 5))
           done
-          if [ "$ok" != "1" ]; then echo "::error::连续 3 次推送失败，数据未上云"; exit 1; fi
+          if [ "$ok" != "1" ]; then echo "::error::连续 5 次推送失败，数据未上云"; exit 1; fi
           echo "push OK（第 $i 次尝试）"
 
       - name: Purge jsDelivr cache
+        if: steps.gate.outputs.run == 'true'
         run: |
-          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/cv4-daily/data/plan.json" || true
-          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/cv4-daily/data/cv4_ledger.json" || true
+          for f in cv4-daily/data/plan.json cv4-daily/data/cv4_ledger.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+          done
           echo purged
 
-      - name: Commit run log
-        if: always()
+      - name: Commit run log (only on failure)
+        if: failure() && steps.gate.outputs.run == 'true'
         run: |
           [ -f cv4-daily/data/plan-run.log ] || exit 0
           git add -f cv4-daily/data/plan-run.log
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: cv4 plan run log [skip ci]"
-          git push || (git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" && git push) || true
+          git commit -m "chore: cv4 plan run log (failed) [skip ci]"
+          git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+          git push || true

@@ -1,0 +1,114 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+复算闸门：决定「这一小时要不要真的跑重量级复算」
+=================================================
+背景（2026-12-07 实测）：
+  本仓 GitHub Actions 的 schedule 系统性延迟 4.5~14.5 小时（见 nt-hourly-sync.yml 注释），
+  espv1-plan / cv4-plan 原来只写两个固定时点，一旦被推迟，当天就错过收盘后的那份清单
+  （12-07 实测：cv4-plan 0 次定时触发、8 次全是手动；espv1-plan 18:40 的 cron 拖到 02:51 才跑）。
+
+做法：workflow 改「每小时触发一次」，真正的重量级复算由本闸门把关：
+  ① 未到当天窗口（ESP 18:40 / CV4 15:05）→ 跳过
+  ② 今天收盘后已经成功复算过（stamp.dataDate == 今天）→ 跳过
+  ③ 今天已尝试 3 次仍没拿到当日数据（非交易日 / 数据源异常）→ 跳过，不再空跑
+  ④ 其余情况才跑
+
+这样无论 GitHub 把这次 schedule 推迟到几点，只要当天有一次落在窗口之后，就一定会补上；
+窗口前被推迟到窗口后的那次也照样会跑（因为当天还没成功）。
+不赌时点、不重复跑、不产生噪音。
+
+用法：
+    python plan_gate.py --kind espv1            # 写 run=true/false 到 $GITHUB_OUTPUT
+    python plan_gate.py --kind cv4 --force      # 手动触发：强制跑
+    python plan_gate.py --kind cv4 --stamp      # 复算成功、断言通过后调用：记一次尝试
+"""
+import argparse
+import datetime
+import json
+import os
+import sys
+
+
+KINDS = {
+    "espv1": {"plan": "espv1-daily/data/plan.json", "stamp": "espv1-daily/data/plan-stamp.json",
+              "schema": 2, "window": "1840", "name": "ESP-V1"},
+    "cv4":   {"plan": "cv4-daily/data/plan.json",   "stamp": "cv4-daily/data/plan-stamp.json",
+              "schema": 3, "window": "1505", "name": "CV4"},
+}
+MAX_ATTEMPTS = 3
+
+
+def _load(fp):
+    try:
+        return json.load(open(fp, encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def write_stamp(cfg):
+    plan = _load(cfg["plan"]) or {}
+    today = datetime.date.today().isoformat()
+    old = _load(cfg["stamp"]) or {}
+    attempts = int(old.get("attempts") or 0) + 1 if old.get("date") == today else 1
+    st = {"date": today, "dataDate": plan.get("dataDate"),
+          "generatedAt": plan.get("generatedAt"), "attempts": attempts,
+          "at": datetime.datetime.now().isoformat(timespec="seconds")}
+    os.makedirs(os.path.dirname(cfg["stamp"]), exist_ok=True)
+    json.dump(st, open(cfg["stamp"], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("[gate] 记录尝试：%s %s attempts=%d dataDate=%s"
+          % (cfg["name"], today, attempts, st["dataDate"]))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--kind", required=True, choices=sorted(KINDS))
+    ap.add_argument("--force", action="store_true", help="忽略时点/已生成判断，强制复算")
+    ap.add_argument("--stamp", action="store_true", help="记录本次尝试（复算成功后调用）")
+    args = ap.parse_args()
+
+    cfg = KINDS[args.kind]
+    if args.stamp:
+        return write_stamp(cfg)
+
+    now = datetime.datetime.now()                 # 时区由 workflow 的 TZ=Asia/Shanghai 决定
+    today = now.date().isoformat()
+    hm = now.strftime("%H%M")
+    reason = None
+
+    if not args.force:
+        # ① 时点：工作日必须等收盘数据/龙虎榜窗口；周末不限（补跑上一交易日的清单）
+        if now.weekday() < 5 and hm < cfg["window"]:
+            reason = "未到 %s 窗口（现在 %s）" % (cfg["window"], now.strftime("%H:%M"))
+        else:
+            st = _load(cfg["stamp"]) or {}
+            if st.get("date") == today:
+                if str(st.get("dataDate")) == today:
+                    reason = "今日收盘后已成功复算（stamp dataDate=%s）" % st.get("dataDate")
+                elif int(st.get("attempts") or 0) >= MAX_ATTEMPTS:
+                    reason = "今日已尝试 %d 次仍无当日数据（可能非交易日/数据源异常），停止重试" \
+                             % int(st.get("attempts") or 0)
+            # ② 兼容没有 stamp 的旧状态：plan 本身就是今天收盘后产物才跳过
+            if reason is None:
+                j = _load(cfg["plan"])
+                if j is not None and j.get("schema") != cfg["schema"]:
+                    print("[gate] %s schema=%s ≠ %s → 需要跑"
+                          % (cfg["plan"], j.get("schema"), cfg["schema"]))
+                elif j is not None and str(j.get("dataDate")) == today \
+                        and str(j.get("generatedAt") or "")[:10] == today:
+                    reason = "plan 已含今日数据（dataDate=%s，生成于 %s），无需重跑" \
+                             % (j.get("dataDate"), j.get("generatedAt"))
+
+    run = reason is None
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write("run=%s\n" % ("true" if run else "false"))
+            f.write("reason=%s\n" % (reason or "需要复算"))
+    print("[gate] %s → run=%s（%s）" % (cfg["name"], run, reason or "需要复算"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
