@@ -1,0 +1,29 @@
+name: probe-em-hosts
+
+# 一次性探针：实测「换东财域名能否绕限流」。结果只看 job 日志，跑完即可删。
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: '单域名连打次数'
+        required: false
+        default: '15'
+      gap:
+        description: '请求间隔 ms'
+        required: false
+        default: '500'
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 多域名探测
+        env:
+          ROUNDS: ${{ github.event.inputs.rounds }}
+          GAP: ${{ github.event.inputs.gap }}
+        run: node probe-em-hosts.js
