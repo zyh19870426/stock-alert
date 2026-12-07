@@ -1,6 +1,6 @@
 {
  "version": "1.0",
- "asOf": "2026-12-04",
+ "asOf": "2026-12-07",
  "watch": {
   "600894": {
    "name": "广日股份",
@@ -9,6 +9,38 @@
    "refPrice": 7.47,
    "expireDate": "2026-12-18",
    "channel": "cold"
+  },
+  "000651": {
+   "name": "格力电器",
+   "refDate": "2026-12-07",
+   "trigDate": "2026-12-07",
+   "refPrice": 40.98,
+   "expireDate": "2026-12-21",
+   "channel": "hs300"
+  },
+  "600036": {
+   "name": "招商银行",
+   "refDate": "2026-12-07",
+   "trigDate": "2026-12-07",
+   "refPrice": 42.44,
+   "expireDate": "2026-12-21",
+   "channel": "hs300"
+  },
+  "600050": {
+   "name": "中国联通",
+   "refDate": "2026-12-07",
+   "trigDate": "2026-12-07",
+   "refPrice": 4.37,
+   "expireDate": "2026-12-21",
+   "channel": "hs300"
+  },
+  "601916": {
+   "name": "浙商银行",
+   "refDate": "2026-12-07",
+   "trigDate": "2026-12-07",
+   "refPrice": 2.98,
+   "expireDate": "2026-12-21",
+   "channel": "hs300"
   }
  },
  "pendingBuy": {},
