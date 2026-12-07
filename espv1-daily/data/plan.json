@@ -1,10 +1,10 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-07T03:08:25+08:00",
- "elapsedSec": 1033.2,
- "dataDate": "2026-12-04",
- "targetDate": "2026-12-07",
+ "generatedAt": "2026-12-07T19:50:31+08:00",
+ "elapsedSec": 857.9,
+ "dataDate": "2026-12-07",
+ "targetDate": "2026-12-08",
  "today": "2026-12-07",
  "independence": {
   "kline": "sina",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-07 03:08:25",
-  "ok": false,
+  "bjNow": "2026-12-07 19:50:30",
+  "ok": true,
   "start": "18:40",
   "end": "23:59",
-  "blocked": "未到 18:40 选股窗口（北京时间 2026-12-07 03:08:25）"
+  "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4598,
+  "fresh": 4605,
   "fromCache": 0,
-  "failed": 7,
+  "failed": 0,
   "poolTotal": 4605,
-  "failRate": 0.00152,
-  "level": "warn"
+  "failRate": 0.0,
+  "level": "ok"
  },
  "params": {
   "stopLossPct": 20,
@@ -40,24 +40,80 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-04",
+  "date": "2026-12-07",
   "paused": false,
-  "zbMa": 0.38890875922414503,
-  "premLag": 0.02541365367162606,
+  "zbMa": 0.40431616282654836,
+  "premLag": 0.030202760478283137,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.5217391304347826,
-  "boardCount": 35
+  "zbRateToday": 0.43157894736842106,
+  "boardCount": 58
  },
- "candidates": [],
+ "candidates": [
+  {
+   "code": "603112",
+   "sym": "sh603112",
+   "name": "华翔股份",
+   "amtRatio": 3.9899,
+   "amount": 600870854,
+   "amountYi": 6.01,
+   "lbc": 1,
+   "close": 17.44,
+   "prevClose": 15.85,
+   "limitUp": 17.44,
+   "limitDown": 14.27,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  },
+  {
+   "code": "600983",
+   "sym": "sh600983",
+   "name": "惠而浦",
+   "amtRatio": 3.3426,
+   "amount": 127411445,
+   "amountYi": 1.27,
+   "lbc": 1,
+   "close": 9.14,
+   "prevClose": 8.31,
+   "limitUp": 9.14,
+   "limitDown": 7.48,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  }
+ ],
  "positions": [],
  "ledger": {
-  "asOf": "2026-12-04",
-  "pending": [],
+  "asOf": "2026-12-07",
+  "pending": [
+   {
+    "code": "603112",
+    "name": "华翔股份",
+    "signalDate": "2026-12-07",
+    "buyDate": "2026-12-08",
+    "limitUp": 17.44,
+    "prevClose": 15.85,
+    "amtRatio": 3.9899,
+    "amount": 600870854
+   },
+   {
+    "code": "600983",
+    "name": "惠而浦",
+    "signalDate": "2026-12-07",
+    "buyDate": "2026-12-08",
+    "limitUp": 9.14,
+    "prevClose": 8.31,
+    "amtRatio": 3.3426,
+    "amount": 127411445
+   }
+  ],
   "closed": [],
   "events": [],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
@@ -71,9 +127,6 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "日线缺 7 只（停牌/退市/新股），不影响闸门主样本",
-  "取数异常：0 只退回旧缓存、7 只完全失败（共占 0.2%）",
-  "龙虎榜时点闸门：未到 18:40 选股窗口（北京时间 2026-12-07 03:08:25） —— 按 QMT 规则（18:00 披露、18:40 选股）今晚不出买入候选",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {

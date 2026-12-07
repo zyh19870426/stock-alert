@@ -1,7 +1,28 @@
 {
  "schema": 1,
- "asOf": "2026-12-04",
+ "asOf": "2026-12-07",
  "positions": [],
- "pending": [],
+ "pending": [
+  {
+   "code": "603112",
+   "name": "华翔股份",
+   "signalDate": "2026-12-07",
+   "buyDate": "2026-12-08",
+   "limitUp": 17.44,
+   "prevClose": 15.85,
+   "amtRatio": 3.9899,
+   "amount": 600870854
+  },
+  {
+   "code": "600983",
+   "name": "惠而浦",
+   "signalDate": "2026-12-07",
+   "buyDate": "2026-12-08",
+   "limitUp": 9.14,
+   "prevClose": 8.31,
+   "amtRatio": 3.3426,
+   "amount": 127411445
+  }
+ ],
  "closed": []
 }
