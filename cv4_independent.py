@@ -138,10 +138,19 @@ def sina_list(node, num=100):
         url = ("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/"
                "Market_Center.getHQNodeData?page=%d&num=%d&sort=symbol&asc=1&node=%s"
                "&symbol=&_s_r_a=page" % (page, num, node))
-        try:
-            txt = http_text(url)
-        except Exception as e:
-            log("  板块 %s 第 %d 页失败：%s" % (node, page, e))
+        # 页级重试：云端曾在第 9 页 SSL 握手超时后直接 break，池只剩 411 只被断言红灯
+        txt, last_err = None, None
+        for att in range(3):
+            try:
+                txt = http_text(url, tries=1, timeout=20)
+                break
+            except Exception as e:
+                last_err = e
+                if att < 2:
+                    time.sleep(3 * (att + 1))       # 3s / 6s 退避
+        if txt is None:
+            log("  板块 %s 第 %d 页三次失败：%s（池不完整，断言会红灯，不放行）"
+                % (node, page, last_err))
             break
         txt = txt.strip()
         if not txt or txt in ("[]", "null"):
