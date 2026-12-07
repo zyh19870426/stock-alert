@@ -57,9 +57,31 @@ function boardsCovered(n, total, sides) {
   if (!total || !Number(total)) return false   /* 无基准 ⇒ 不可判定，按未达标处理（最多多跑 2 次） */
   return n >= Math.floor(Number(total) * 0.9) && Number(sides) >= 2
 }
+/* capSize：把存档裁到 maxBytes 以内（从最老的 days 开始丢），返回最终 JSON 与裁剪天数。
+ * 为什么需要：flow-history.json 涨到 1.06MB 就越过 GitHub contents API 的单文件 1MB 上限，
+ * 超过后该 API 只回 931 字节空壳（2026-12-07 实测）→ 页面「权威源」整条失效，只剩
+ * jsDelivr 单源，CDN 一抖动/截断就整页「加载失败」。所以体积必须有硬上限。 */
+function capSize(hist, maxBytes, minDays) {
+  const floor = Math.max(1, Number(minDays) || 5)
+  let body = JSON.stringify(hist)
+  let trimmed = 0
+  while (Buffer.byteLength(body) > maxBytes && hist.days.length > floor) {
+    hist.days.shift()
+    trimmed++
+    body = JSON.stringify(hist)
+  }
+  return { body: body, trimmed: trimmed, bytes: Buffer.byteLength(body) }
+}
 const NOMON = process.argv.includes('--nomon')
 const NOSTK = process.argv.includes('--nostk')   /* 跳过「板块→前5个股」段（调试用） */
-const KEEP = 60
+/* ★ 2026-12-07：60 → 30。原值 60 天让 flow-history.json 长到 1.06MB，**越过 GitHub
+ * contents API 的单文件 1MB 硬上限** —— 超过后该 API 只回 931 字节空壳（实测），
+ * 页面「权威源」整条失效，只剩 jsDelivr 一个源；CDN 一抖动/截断就整页「加载失败」。
+ * 页面只用 days 做「当月」遍历（月度累计另有 mon 字段），30 天足够。
+ * 真正的护栏是下面的 MAX_BYTES 体积硬守卫，KEEP 只是正常水位。 */
+const KEEP = 30
+/* 体积上限：留出余量守住 1MB，确保 contents API / raw 两条通道始终可用 */
+const MAX_BYTES = 900 * 1024
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Referer': 'https://quote.eastmoney.com/' }
 const MON_GAP_MS = 400   /* ★ 2026-10-09 由 250ms 提到 700ms：东财对高频是**直接断连**
                           *   （实测 ECONNRESET / UND_ERR_SOCKET / 502），250ms 连续打 589 个
@@ -778,7 +800,14 @@ async function main() {
   }
 
   hist.updated = t
-  const body = JSON.stringify(hist)
+  /* 体积硬守卫：算在 stk / mon 都写完之后，否则低估体积。
+   * 板块数暴涨（11-27 曾 318 行业 + 534 概念）时 KEEP=30 也可能顶到 1MB；
+   * 宁可少几天历史，也不能让主档越过 1MB —— 那样 GitHub contents API（单文件上限 1MB）
+   * 只回空壳，页面「权威源」整条失效，只剩 jsDelivr 单源。 */
+  const capped = capSize(hist, MAX_BYTES, 5)
+  const body = capped.body
+  if (capped.trimmed) console.log('⚠️ 体积守卫：为守住 ' + Math.round(MAX_BYTES / 1024) + 'KB 再裁掉 ' +
+    capped.trimmed + ' 天历史（现 ' + hist.days.length + ' 天，' + Math.round(capped.bytes / 1024) + 'KB）')
   const nMon = hist.mon ? (Object.keys(hist.mon.ind).length + Object.keys(hist.mon.con).length) : 0
   const nStk = hist.stk && hist.stk.m ? Object.keys(hist.stk.m).length : 0
   const mIndN = Object.keys(mInd).length, mConN = Object.keys(mCon).length
@@ -827,6 +856,7 @@ if (require.main === module) {
   module.exports = {
     mergeBoards: mergeBoards,
     boardsCovered: boardsCovered,
+    capSize: capSize,
     topStocksForBoards: topStocksForBoards,
     boardStateFromMembers: boardStateFromMembers,
     monthFromSeq: monthFromSeq,
