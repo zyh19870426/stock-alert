@@ -294,7 +294,11 @@ def tx_kline(sym, count=KLINE_N):
     """腾讯前复权日线（备用源）"""
     url = ("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
            "?param=%s,day,,,%d,qfq" % (sym, count))
-    j = http_json(url, tries=1, timeout=12)
+    try:
+        j = http_json(url, tries=1, timeout=12)
+    except Exception:
+        time.sleep(3.0)                     # 腾讯偶发限流（501），退避后再试一次
+        j = http_json(url, tries=1, timeout=12)
     d = ((j or {}).get("data") or {}).get(sym) or {}
     arr = d.get("qfqday") or d.get("day") or []
     bars = []
@@ -554,16 +558,28 @@ def run(fetch=True, sample=0, out=None):
         f = features(j["bars"])
         return r["code"], f, j["bars"]
 
-    done = 0
-    with cf.ThreadPoolExecutor(max_workers=10) as ex:
-        for code, f, bars in ex.map(work, pool):
-            done += 1
-            if f and bars:
-                feats[code] = f
-                bars_by_code[code] = bars
-            if done % 1000 == 0:
-                log("  取数进度 %d/%d（新取 %d / 缓存 %d / 失败 %d）"
-                    % (done, len(pool), STATS["fresh"], STATS["cached"], STATS["failed"]))
+    def sweep(todo, workers, tag):
+        done = 0
+        with cf.ThreadPoolExecutor(max_workers=workers) as ex:
+            for code, f, bars in ex.map(work, todo):
+                done += 1
+                if f and bars:
+                    feats[code] = f
+                    bars_by_code[code] = bars
+                if done % 1000 == 0:
+                    log("  %s %d/%d（新取 %d / 缓存 %d / 失败 %d）"
+                        % (tag, done, len(todo), STATS["fresh"],
+                           STATS["cached"], STATS["failed"]))
+
+    sweep(pool, 8, "取数进度")
+    # 限流/超时都是瞬时的：失败票隔 25 秒再补取两轮，避免把「暂时取不到」当成「没有数据」
+    for rnd in (1, 2):
+        missing = [r for r in pool if r["code"] not in feats]
+        if len(missing) <= 2:
+            break
+        log("  补取第 %d 轮：%d 只（等待 25s 让限流恢复）" % (rnd, len(missing)))
+        time.sleep(25)
+        sweep(missing, 4, "补取%d" % rnd)
 
     q33 = quantile_cold([f["av"] for f in feats.values() if f.get("av")])
     log("冷清分位线 q33 = %s（样本 %d 只）"
