@@ -1,0 +1,48 @@
+name: cv4-probe
+
+# 临时探针：只跑 400 只，量云端到各数据源的真实吞吐与失败率（看完即可删）
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 计时单源
+        run: |
+          python - <<'PY'
+          import time, sys
+          sys.path.insert(0, '.')
+          import cv4_independent as E
+
+          # 各源单发延迟
+          for name, fn in (("em", E.em_kline), ("tx", E.tx_kline)):
+              t = time.time(); ok = 0; err = None
+              for code in ("sh600000", "sz000001", "sh601318"):
+                  try:
+                      b = fn(code); ok += 1
+                  except Exception as e:
+                      err = repr(e)[:80]
+              print("%-3s 3 发耗时 %.2fs 成功 %d %s" % (name, time.time() - t, ok, err or ""))
+
+          # 100 只并发实测
+          import concurrent.futures as cf
+          pool = E.load_pool(force=True)[:120]
+          print("池样本", len(pool))
+          for workers in (4, 8):
+              E.STATS.update({"fresh": 0, "cached": 0, "failed": 0})
+              t = time.time()
+              with cf.ThreadPoolExecutor(max_workers=workers) as ex:
+                  list(ex.map(lambda r: E.kline(r["symbol"], fetch=True), pool))
+              dt = time.time() - t
+              print("并发 %d：%d 只 / %.1fs = %.2f 只/秒；失败 %d"
+                    % (workers, len(pool), dt, len(pool) / dt, E.STATS["failed"]))
+          PY
