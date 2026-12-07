@@ -640,7 +640,9 @@ def run(fetch=True, sample=0, out=None):
         qfq_entry = bars[ei]["c"] * float(p.get("entryFactor") or 1.0)
         tp_price = qfq_entry * (1 + TP / 100.0)
         hit = None
-        for k in range(ei, len(bars)):
+        # ★T+1：买入当日不可卖，止盈从次日起判定（与 QMT 实盘一致；回测口径允许当日成交，
+        #   手动执行必须遵守 T+1，否则会给出一条物理上做不到的指令）
+        for k in range(ei + 1, len(bars)):
             if bars[k]["h"] >= tp_price:
                 hit = (k, max(tp_price, bars[k]["o"]))
                 break
