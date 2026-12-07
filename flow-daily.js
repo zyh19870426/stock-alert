@@ -529,11 +529,11 @@ async function dCheck() {
  * ⇒ 结论：单次 run 只能吃 ~25 个请求。所以改成**每 run 有上限、多轮收敛**：
  *   每次最多补 TOPUP_MAX 个板块，写进 days（只补当月缺失日），mon 随后由 days 求和。
  *   失败的板块下一轮继续；补满就自然零请求。既不烧预算，也不撞配额。 */
-const TOPUP_MAX = BACKFILL ? 400 : 60
+const TOPUP_MAX = BACKFILL ? 400 : 150
 /* 连续失败这么多次 = 本轮配额已耗尽，立刻收手（继续打只会白费时间，也更容易被记住） */
 const TOPUP_FAIL_STREAK = 8
 
-async function topUpDays(hist, monthPrefix, tradeDates) {
+async function topUpDays(hist, monthPrefix, tradeDates, todayStr) {
   const monthTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0)
   if (!monthTrade.length) { console.log('当月交易日历为空 → 跳过回补'); return 0 }
   const need = []
@@ -564,6 +564,7 @@ async function topUpDays(hist, monthPrefix, tradeDates) {
       for (const line of kl) {
         const q = String(line).split(',')
         if (q.length < 2 || q[0].indexOf(monthPrefix) !== 0 || have[q[0]]) continue
+        if (todayStr && q[0] === todayStr) continue   /* 当日归 clist，避免两个口径混进同一天 */
         const f = Math.round((parseFloat(q[1]) || 0) / 1e4)
         let slot = hist.days.find(x => x.d === q[0])
         if (!slot) { slot = { d: q[0], ind: {}, con: {} }; hist.days.push(slot); hist.days.sort((a, b) => a.d < b.d ? -1 : 1) }
@@ -813,7 +814,7 @@ async function repairDaysAndMon(hist, t, tradeDates, MEMBERS, monthPrefix) {
   /* ---- 当月缺口：小步可续回补（每天多次 run 逐步收敛，见 TOPUP_MAX 注释）---- */
   let topped = 0
   if (!NOMON) {
-    try { topped = await topUpDays(hist, monthPrefix, tradeDates) } catch (e) { console.log('⚠️ 缺口回补异常：' + e.message) }
+    try { topped = await topUpDays(hist, monthPrefix, tradeDates, t) } catch (e) { console.log('⚠️ 缺口回补异常：' + e.message) }
   }
 
   /* 月度累计：**只由 days 求和**（★ 2026-12-07 改）。
