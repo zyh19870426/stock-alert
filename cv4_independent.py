@@ -23,8 +23,9 @@ CV4 v1.3 · 独立复算引擎（不依赖 QMT、不依赖本机开机）
 数据源（全部公开接口，无 token）：
   · 全市场名单/名称  → 新浪 Market_Center.getHQNodeData（hs_a 分页）
   · 前复权日线      → 腾讯 web.ifzq.gtimg.cn（qfq，330 根）
-  · 沪深300 成分     → 东财 82.push2 BK0500（300 只）
-  · 沪深300 指数     → 腾讯 sh000300
+  · 日线兜底        → 东财 82.push2his（qfq）/ 新浪 quotes.sina.cn（云端实测稳定，ESP-V1 同源）
+  · 沪深300 成分     → 新浪 hs300 节点（主）/ 东财 82.push2 BK0500（备）
+  · 沪深300 指数     → 腾讯 sh000300（三源兜底，取数失败必须红灯，不放行）
 
 用法：
   python cv4_independent.py                  # 全量拉取 + 复算 + 写 plan.json
@@ -315,8 +316,30 @@ def tx_kline(sym, count=KLINE_N):
     return bars
 
 
+def sina_kline(sym, count=KLINE_N):
+    """新浪日线兜底源（ESP-V1 云端同通道，实测 4605 只 0 失败）。
+    返回字段统一成 {d,o,h,l,c,v}；新浪 day/open/high/low/close/volume 为字符串。"""
+    url = ("https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService"
+           ".getKLineData?symbol=%s&scale=240&ma=no&datalen=%d" % (sym, count))
+    j = http_json(url, tries=2, timeout=15)
+    if not isinstance(j, list) or not j:
+        raise ValueError("sina no bars")
+    bars = []
+    for r in j:
+        try:
+            bars.append({"d": str(r["day"])[:10], "o": float(r["open"]),
+                         "c": float(r["close"]), "h": float(r["high"]),
+                         "l": float(r["low"]), "v": float(r["volume"])})
+        except Exception:
+            continue
+    if not bars:
+        raise ValueError("sina no bars")
+    return bars
+
+
 def kline(sym, count=KLINE_N, fetch=True):
-    """日线：东财为主源、腾讯为备源；先剔掉当日未完成的那根再落缓存。"""
+    """日线：腾讯 → 东财 → 新浪 三源；先剔掉当日未完成的那根再落缓存。
+    三源全失败才计入 failed，并打印每源错误（禁止静默失败）。"""
     fp = _cache_path(sym)
     if os.path.isfile(fp) and (_cache_ok(fp) or not fetch):
         try:
@@ -332,8 +355,8 @@ def kline(sym, count=KLINE_N, fetch=True):
 
     today = datetime.datetime.now().strftime("%Y-%m-%d")
     errs = []
-    # 云端实测：腾讯成功率高（3/3），东财偶发 RemoteDisconnected（1/3）→ 腾讯优先
-    for src, fn in (("tx", tx_kline), ("em", em_kline)):
+    # 腾讯优先（qfq 口径最贴 QMT）；东财偶发 RemoteDisconnected；新浪是 ESP-V1 云端已验证通道
+    for src, fn in (("tx", tx_kline), ("em", em_kline), ("sina", sina_kline)):
         try:
             bars = fn(sym, count)
             # 盘中取到的最后一根是未完成日线 → 剔除，避免用半根 bar 判信号
@@ -350,6 +373,7 @@ def kline(sym, count=KLINE_N, fetch=True):
             errs.append("%s:%r" % (src, e))
             time.sleep(0.15)
     STATS["failed"] += 1
+    log("  %s 三源全失败：%s" % (sym, " | ".join(errs)))
     # 失败退回旧缓存（并记入健康度）
     if os.path.isfile(fp):
         try:
