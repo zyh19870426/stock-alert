@@ -33,7 +33,30 @@ const https = require('https')
 
 const DIR = __dirname
 const HIST_PATH = path.join(DIR, 'flow-history.json')
+/* 当日存档「完整度印记」：{d, attempts, ok, nInd, nCon, expInd, expCon, sInd, sCon, at}
+ * 由本脚本写盘成功后更新 ok/条数，由 flow-stamp.js --bump 在每次尝试后递增 attempts，
+ * 由 flow-gate.js 读取判断「今天还要不要再补一次」。 */
+const STAMP_PATH = path.join(DIR, 'flow-stamp.json')
 const DRY = process.argv.includes('--dry')
+
+/* ================= 当日存档合并与完整度判定（2026-12-07，纯函数、可单测）=================
+ * mergeBoards：同一 BK 用新值，旧有新无的保留 —— 多轮补跑只增不减。
+ *   为什么不整体替换：闸门现在会在当日残缺时当天再补（最多 3 次）。若后一轮少取一截就
+ *   把当日记录整体替换，前面已取到的板块会被覆盖丢失，越补越差（11-02~11-05 行业仅 1 条、
+ *   12-01 概念仅 13 条、12-04 行业 100/概念 97 就是这样留下的残缺档）。
+ * covered：n 是否达到「接口自证的应有条数」的 90%，且两侧都成功过。
+ *   基准 t 来自 clist 返回的 data.total（与 pz 上限取小），不是人为阈值，
+ *   也不用历史中位数（历史口径变过：10 月底 346/486，11 月起 200/160，中位数会误判）。 */
+function mergeBoards(a, b) {
+  const o = {}
+  if (a) for (const k of Object.keys(a)) o[k] = a[k]
+  if (b) for (const k of Object.keys(b)) o[k] = b[k]
+  return o
+}
+function boardsCovered(n, total, sides) {
+  if (!total || !Number(total)) return false   /* 无基准 ⇒ 不可判定，按未达标处理（最多多跑 2 次） */
+  return n >= Math.floor(Number(total) * 0.9) && Number(sides) >= 2
+}
 const NOMON = process.argv.includes('--nomon')
 const NOSTK = process.argv.includes('--nostk')   /* 跳过「板块→前5个股」段（调试用） */
 const KEEP = 60
@@ -395,12 +418,18 @@ async function stkCheck() {
   console.log('已写 flow-history.json（含 stk 段）')
 }
 
-/* type: 2=行业板块 3=概念板块；返回 { bk: [名称, f62万元, chgBp] }
+/* type: 2=行业板块 3=概念板块
+ * 返回 { boards: {bk:[名称,f62万元,chgBp]}, total: 接口给出的板块总数, sides: 成功侧数(0~2), expect: 本脚本口径下的应有条数 }
  * ⚠️ 2026-10-09 重写：
  *   · 旧结论「必须走 push2delay」已作废 —— 三个域名共享风控，谁都会被掐；
  *   · 两侧（流入 po=1 / 流出 po=0）**独立容错**：只做成一侧也接受，
  *     否则一个 502 就让当日**整档**丢失（这正是 10-08/10-09 存档停在 09-30 的原因）；
- *   · 两侧都失败才抛错（真故障，需要暴露出来）。 */
+ *   · 两侧都失败才抛错（真故障，需要暴露出来）。
+ * ★ 2026-12-07：返回值补 total / sides / expect —— 让「这次到底取全了没有」有客观依据。
+ *   旧实现只返回 boards，残缺与完整在数据里长得一样，于是 11-02~11-05（行业仅 1 条）、
+ *   12-01（概念仅 13 条）、12-04（行业 100/概念 97）这些残缺档照样被当成"当日已存档"，
+ *   当天再也不会补。expect = min(total, pz*2)：pz 每条侧最多回 pz 条（接口硬上限 100），
+ *   两侧合起来最多 pz*2 条 —— 这是脚本口径下的满分，不需要人去拍阈值。 */
 async function fetchBoards(type, pz, allPages) {
   const mk = function (po, pn) {
     return 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=' + (pn || 1) + '&pz=' + pz +
@@ -409,9 +438,11 @@ async function fetchBoards(type, pz, allPages) {
   }
   const d1 = [], d0 = []
   let e1 = null, e0 = null
+  let total = 0
   try {
     const j1 = await getJSON(mk(1, 1), 3)
     ;((j1 && j1.data && j1.data.diff) || []).forEach(x => d1.push(x))
+    if (j1 && j1.data && Number(j1.data.total) > 0) total = Number(j1.data.total)
     /* ★ 2026-10-13：新增 allPages —— 接口 pz 硬上限 100，默认只取 pn=1 两侧 ⇒ 板块名只覆盖约 1/3
      * （东财实际 行业≈496 / 概念≈506），会让「板块两融占比」榜出现大批无名板块（BKxxxx）。
      * allPages=true 时按 total 翻页取满（≤20 页），仅 margin-sector 使用；flow-daily 默认 false 不受影响。 */
@@ -449,7 +480,16 @@ async function fetchBoards(type, pz, allPages) {
       Math.round((Number(d.f3) || 0) * 100)
     ]
   }
-  return out
+  /* sides：流入/流出两侧各算一次成功（allPages 模式只有流入侧） */
+  let sides = 0
+  if (!e1) sides++
+  if (!allPages && !e0) sides++
+  return {
+    boards: out,
+    total: total,
+    sides: sides,
+    expect: allPages ? Math.max(total, Object.keys(out).length) : Math.min(total || pz * 2, pz * 2)
+  }
 }
 
 /* 单板块 daykline(35 天) → 当月累计(元→万元取整) + 月内连续天数(±) */
@@ -628,10 +668,14 @@ async function main() {
   /* 行业/概念独立容错：一侧全挂也保留另一侧，避免「一次 502 → 当日整档丢失」。
    * 两侧全挂才抛错（这是真故障，必须让 workflow 报红以便发现）。 */
   let ind = {}, con = {}, eInd = null, eCon = null
-  try { ind = await fetchBoards(2, 100) } catch (e) { eInd = e }
-  try { con = await fetchBoards(3, 80) } catch (e) { eCon = e }
+  let indR = null, conR = null
+  try { indR = await fetchBoards(2, 100); ind = indR.boards } catch (e) { eInd = e }
+  try { conR = await fetchBoards(3, 80); con = conR.boards } catch (e) { eCon = e }
   const nInd = Object.keys(ind).length
   const nCon = Object.keys(con).length
+  /* 本脚本口径下的"满分条数"：min(接口 total, pz*2)。两侧中有一侧失败也算残缺。 */
+  const expInd = indR ? indR.expect : 0
+  const expCon = conR ? conR.expect : 0
   if (!nInd && !nCon) {
     throw new Error('行业+概念两侧均取不到数据' +
       (eInd ? ' | 行业:' + eInd.message : '') + (eCon ? ' | 概念:' + eCon.message : ''))
@@ -652,11 +696,38 @@ async function main() {
     } catch (e) { console.log('⚠️ 旧存档解析失败，重建：' + e.message) }
   }
 
-  /* names 只增不改（板块名基本不变），days 里当天覆盖（幂等） */
+  /* names 只增不改（板块名基本不变），days 里当天**按 BK 合并**（见下）
+   * ★ 2026-12-07：原来这里写的是 hist.days[idx] = todayEntry（整体替换）。
+   *   闸门现在会在当日存档残缺时当天继续补跑（最多 3 次），若后一轮整体替换，
+   *   某轮少取一截就会把前面已取到的板块覆盖丢失 —— 越补越差。
+   *   合并口径：同一 BK 用新值（同一交易日的快照，新值更新），旧有新无的保留。
+   *   多轮只增不减，单调趋向完整。 */
   for (const bk of Object.keys(ind)) hist.names[bk] = [ind[bk][0], 2]
   for (const bk of Object.keys(con)) if (!hist.names[bk]) hist.names[bk] = [con[bk][0], 3]
-  const todayEntry = { d: t, ind: ind, con: con }
   const idx = hist.days.findIndex(x => x.d === t)
+  const prevEntry = idx >= 0 ? hist.days[idx] : null
+  const mInd = mergeBoards(prevEntry && prevEntry.ind, ind)
+  const mCon = mergeBoards(prevEntry && prevEntry.con, con)
+  const prevT = (prevEntry && prevEntry.t) || {}
+  const prevS = (prevEntry && prevEntry.s) || {}
+  const todayEntry = {
+    d: t,
+    ind: mInd,
+    con: mCon,
+    /* t = 该交易日接口给出的应有条数（自证基准，闸门据此判"残缺"）
+       s = 各类型成功侧数（2 = 流入/流出两侧都成；s<2 也算残缺） */
+    t: {
+      ind: Math.max(Number(prevT.ind) || 0, expInd),
+      con: Math.max(Number(prevT.con) || 0, expCon)
+    },
+    s: {
+      ind: Math.max(Number(prevS.ind) || 0, indR ? indR.sides : 0),
+      con: Math.max(Number(prevS.con) || 0, conR ? conR.sides : 0)
+    }
+  }
+  const addedInd = Object.keys(mInd).length - (prevEntry && prevEntry.ind ? Object.keys(prevEntry.ind).length : 0)
+  const addedCon = Object.keys(mCon).length - (prevEntry && prevEntry.con ? Object.keys(prevEntry.con).length : 0)
+  if (prevEntry) console.log('当日已有记录 → 合并（行业 ' + addedInd + '，概念 ' + addedCon + ' 条为本次新增）')
   if (idx >= 0) hist.days[idx] = todayEntry
   else hist.days.push(todayEntry)
   if (hist.days.length > KEEP) hist.days = hist.days.slice(-KEEP)
@@ -710,15 +781,39 @@ async function main() {
   const body = JSON.stringify(hist)
   const nMon = hist.mon ? (Object.keys(hist.mon.ind).length + Object.keys(hist.mon.con).length) : 0
   const nStk = hist.stk && hist.stk.m ? Object.keys(hist.stk.m).length : 0
-  const summary = t + '  行业 ' + nInd + ' + 概念 ' + nCon + '  存档 ' + hist.days.length +
+  const mIndN = Object.keys(mInd).length, mConN = Object.keys(mCon).length
+  const summary = t + '  行业 ' + nInd + '→' + mIndN + '(应 ' + todayEntry.t.ind + ') + 概念 ' +
+    nCon + '→' + mConN + '(应 ' + todayEntry.t.con + ')  存档 ' + hist.days.length +
     ' 天  mon ' + nMon + '  stk ' + nStk + '板块@' + (hist.stk ? hist.stk.d : '—') +
     '  ' + Math.round(body.length / 1024) + 'KB'
+  /* 「这一档到底全不全」：达到接口自证的应有条数且两侧都成功才算完整。
+   * 闸门（flow-gate.js）读 flow-stamp.json 的 ok/attempts 决定当天还要不要再补。 */
+  const ok = boardsCovered(mIndN, todayEntry.t.ind, todayEntry.s.ind) &&
+             boardsCovered(mConN, todayEntry.t.con, todayEntry.s.con)
   if (DRY) {
-    console.log('[dry] ' + summary)
+    console.log('[dry] ' + summary + '  ok=' + ok)
     return
   }
   fs.writeFileSync(HIST_PATH, body)
   console.log('已写 flow-history.json：' + summary)
+  try {
+    let st = {}
+    try { st = JSON.parse(fs.readFileSync(STAMP_PATH, 'utf8')) } catch (e) { }
+    st = {
+      d: t,
+      attempts: (st && st.d === t && Number(st.attempts)) ? Number(st.attempts) : 0,
+      ok: ok,
+      nInd: mIndN, nCon: mConN,
+      expInd: todayEntry.t.ind, expCon: todayEntry.t.con,
+      sInd: todayEntry.s.ind, sCon: todayEntry.s.con,
+      at: new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' +08'
+    }
+    fs.writeFileSync(STAMP_PATH, JSON.stringify(st))
+    console.log('stamp: ok=' + ok + '（行业 ' + st.nInd + '/' + st.expInd + '·' + st.sInd + '侧，概念 ' +
+      st.nCon + '/' + st.expCon + '·' + st.sCon + '侧）')
+  } catch (e) {
+    console.log('⚠️ 写 flow-stamp.json 失败（不影响存档，闸门会按未达标多试几次）：' + e.message)
+  }
 }
 
 /* 作为脚本运行才执行 main；被 require 时只导出（供 _tests 调用真实实现，不复制逻辑） */
@@ -730,6 +825,8 @@ if (require.main === module) {
   })
 } else {
   module.exports = {
+    mergeBoards: mergeBoards,
+    boardsCovered: boardsCovered,
     topStocksForBoards: topStocksForBoards,
     boardStateFromMembers: boardStateFromMembers,
     monthFromSeq: monthFromSeq,

@@ -1,0 +1,34 @@
+name: flow-watchdog
+
+# 资金流存档看门狗（2026-12-07）
+# 独立于 flow-daily 的第二触发器：GitHub 的 schedule 会系统性延迟（本仓实测 4.5~14.5h），
+# 甚至整天不触发；flow-daily 自己是唯一触发器时，"没跑"= 谁都不知道 = 页面静默停更。
+# 本 workflow 每小时 :53 独立检查：该跑就拉 flow-daily 起来，不该跑但存档已停就报红。
+on:
+  schedule:
+    - cron: '53 * * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write      # 拉起 flow-daily（workflow_dispatch）
+
+concurrency:
+  group: flow-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 检查并按需拉起 flow-daily
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node flow-watchdog.js
