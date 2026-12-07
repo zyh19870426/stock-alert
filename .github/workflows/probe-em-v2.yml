@@ -1,0 +1,27 @@
+name: probe-em-v2
+# 一次性探针：区分「东财真限流」与「连接层(IPv6)故障」。结果只看日志，跑完可删。
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: '每组的板块数'
+        required: false
+        default: '20'
+      gap:
+        description: '间隔 ms'
+        required: false
+        default: '400'
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: IPv4 vs auto 对照
+        env:
+          N: ${{ github.event.inputs.n }}
+          GAP: ${{ github.event.inputs.gap }}
+        run: node probe-em-v2.js
