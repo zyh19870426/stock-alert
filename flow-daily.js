@@ -520,6 +520,67 @@ async function dCheck() {
   })() + '（当月交易日 ' + hist.mon.nTrade + '）')
 }
 
+/* ================= 当月缺口「小步可续」补齐（★ 2026-12-07 新增）=================
+ * 为什么不再一次性补完：实测（probe-em-hosts / probe-em-v2）
+ *   · daykline 只有 push2his 一个可用域名，换域名=换错误（push2delay 只回 1 根）
+ *   · 强制 IPv4 → 20/20 全失败；保持默认（IPv6 优先）→ 20/20 全成功
+ *     ⇒ 不能用 family:4，也不要动 agent/连接池
+ *   · 一次 run 里连续打约 25~30 个板块之后开始成片 socket hang up（单 IP 配额）
+ * ⇒ 结论：单次 run 只能吃 ~25 个请求。所以改成**每 run 有上限、多轮收敛**：
+ *   每次最多补 TOPUP_MAX 个板块，写进 days（只补当月缺失日），mon 随后由 days 求和。
+ *   失败的板块下一轮继续；补满就自然零请求。既不烧预算，也不撞配额。 */
+const TOPUP_MAX = BACKFILL ? 400 : 60
+/* 连续失败这么多次 = 本轮配额已耗尽，立刻收手（继续打只会白费时间，也更容易被记住） */
+const TOPUP_FAIL_STREAK = 8
+
+async function topUpDays(hist, monthPrefix, tradeDates) {
+  const monthTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0)
+  if (!monthTrade.length) { console.log('当月交易日历为空 → 跳过回补'); return 0 }
+  const need = []
+  for (const bk of Object.keys(hist.names).sort()) {
+    const have = {}
+    for (const x of seqFromDays(hist.days, hist.names[bk][1], bk)) have[x.d] = 1
+    if (monthTrade.every(d => have[d])) continue
+    need.push(bk)
+  }
+  if (!need.length) { console.log('当月缺口：0 个板块（已全）'); return 0 }
+  const batch = need.slice(0, TOPUP_MAX)
+  console.log('当月缺口：' + need.length + ' 个板块（本轮补 ' + batch.length + '，上限 ' + TOPUP_MAX + '）')
+  let ok = 0, added = 0, fail = 0, streak = 0
+  for (const bk of batch) {
+    if (leftMs() < 60000) { console.log('⚠️ 预算不足，剩余 ' + (need.length - ok - fail) + ' 个下一轮'); break }
+    if (streak >= TOPUP_FAIL_STREAK) {
+      console.log('⚠️ 连续失败 ' + streak + ' 次（配额已耗尽）→ 本轮收手，剩余 ' +
+        (need.length - ok - fail) + ' 个下一轮')
+      break
+    }
+    try {
+      const url = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=35&klt=101&secid=90.' + bk +
+        '&fields1=f1,f2,f3,f7&fields2=f51,f52'
+      const j = await getJSONFast(url)
+      const kl = (j && j.data && j.data.klines) || []
+      const have = {}
+      for (const x of seqFromDays(hist.days, hist.names[bk][1], bk)) have[x.d] = 1
+      for (const line of kl) {
+        const q = String(line).split(',')
+        if (q.length < 2 || q[0].indexOf(monthPrefix) !== 0 || have[q[0]]) continue
+        const f = Math.round((parseFloat(q[1]) || 0) / 1e4)
+        let slot = hist.days.find(x => x.d === q[0])
+        if (!slot) { slot = { d: q[0], ind: {}, con: {} }; hist.days.push(slot); hist.days.sort((a, b) => a.d < b.d ? -1 : 1) }
+        const g = hist.names[bk][1] === 3 ? slot.con : slot.ind
+        if (!g[bk]) { g[bk] = [String(hist.names[bk][0] || bk), f, 0]; added++; slot.src = slot.src || 'dk' }
+      }
+      ok++; streak = 0
+    } catch (e) {
+      fail++; streak++
+      if (fail <= 3) console.log('  ✖ ' + bk + ' daykline 失败：' + e.message)
+    }
+    await wait(MON_GAP_MS)
+  }
+  console.log('当月回补：成功 ' + ok + ' / 失败 ' + fail + '，补入 ' + added + ' 个板块日')
+  return added
+}
+
 /* 自检模式（node flow-daily.js --stkcheck）：下载云端现有存档取 names，只跑 stk 段并打印，
  * 写/不写由 --dry 决定。用途 = 在不碰 push2（本机被封）的前提下验证这段链路。 */
 async function stkCheck() {
@@ -690,76 +751,75 @@ function seqFromDays(days, type, bk) {
 /* 历史日自愈回补 + 当月累计（可从 main 调用，也可 --dcheck 单独跑，便于本机验证）
  * hist 原地修改；返回 { repaired, targets }。 */
 async function repairDaysAndMon(hist, t, tradeDates, MEMBERS, monthPrefix) {
-  /* ---- 历史日自愈回补（★ 2026-12-07 新增，取代 push2his daykline 回补）----
-   * 旧路：每个板块一次 daykline（362 次），实测成功率 4%（限流），跑满 11 分钟预算仍补不齐，
-   *       还把 mon 拖成"单日值"。
-   * 新路：拿到当日全市场个股主力（11 页），本地按成分求和 → 一次得到**一整天的板块榜**；
-   *       换日期就换 filter，任意历史日都能重算（口径已验证，见 boardFlowsFromRows 注释）。
-   * 每天例行最多修 2 个残缺/缺失日（~40s）；--backfill 放开到 20 个。 */
+  /* ---- 当日兜底/自检：由 datacenter-web 求和重算当日板块榜 ----
+   * 用途有两个，都是实打实的：
+   *   ① failover：push2delay 的 clist 挂掉时，当日档不至于整天空缺；
+   *   ② 自检：--backfill 时强制重算一遍，与 clist 官方值比对（口径漂移能被看见）。
+   * ⚠️ 不能拿它补历史日：RPT_DMSK_TS_STOCKNEW 实测**只有当日**数据
+   *   （2026-12-04/12-03/12-02/12-01/11-27 一律 result=null，本机 _probe_dc_dates.js 实测），
+   *   历史缺口只能走 daykline（见 topUpDays）。这一点必须写清楚，免得后人以为"换域就万能"。 */
   let repaired = 0
-  let targets = []
+  let dcInfo = null
   if (MEMBERS) {
-    /* 收录范围 = 历史档里出现过的 BK 全集（与 clist 口径一致，见 boardFlowsFromRows） */
-    const uni = {}
-    for (const dd of hist.days) {
-      for (const k of Object.keys(dd.ind || {})) uni[k] = 1
-      for (const k of Object.keys(dd.con || {})) uni[k] = 1
-    }
-    const wantMax = BACKFILL ? 20 : 2
-    const ns = hist.days.map(x => Object.keys(x.ind || {}).length + Object.keys(x.con || {}).length).sort((a, b) => a - b)
-    const medDay = ns.length ? ns[ns.length >> 1] : 0
-    targets = (tradeDates || [])
-      .filter(d => d && d < t)                     /* 今天用 clist 官方值，不被求和覆盖 */
-      .slice(-25)
-      .map(function (d) {
-        const e = hist.days.find(x => x.d === d)
-        if (!e) return { d: d, why: '缺失' }
-        const nI = Object.keys(e.ind || {}).length, nC = Object.keys(e.con || {}).length
-        const wantI = Number(e.t && e.t.ind) || 0, wantC = Number(e.t && e.t.con) || 0
-        const shortI = wantI ? nI < wantI * 0.95 : nI < medDay * 0.95
-        const shortC = wantC ? nC < wantC * 0.95 : nC < medDay * 0.95
-        if (!shortI && !shortC) return null
-        return { d: d, why: '残缺(行业 ' + nI + (wantI ? '/' + wantI : '') + '，概念 ' + nC + (wantC ? '/' + wantC : '') + ')' }
-      })
-      .filter(Boolean)
-      .slice(-wantMax)
-    if (targets.length) {
-      console.log('历史回补：' + targets.length + ' 个交易日待修 → ' +
-        targets.map(x => x.d + '(' + x.why + ')').join(' '))
-      for (const tg of targets) {
-        if (leftMs() < 120000) { console.log('⚠️ 预算不足，剩下的历史回补留给下一轮'); break }
-        try {
-          const rb = await rebuildDay(tg.d, hist.names, MEMBERS, uni)
-          if (!rb || !rb.nb) { console.log('  ✖ ' + tg.d + ' datacenter 无该日数据 → 跳过'); continue }
+    const e = hist.days.find(x => x.d === t)
+    const nI = e ? Object.keys(e.ind || {}).length : 0
+    const nC = e ? Object.keys(e.con || {}).length : 0
+    const wantI = Number(e && e.t && e.t.ind) || 0
+    const wantC = Number(e && e.t && e.t.con) || 0
+    const short = !e || (wantI ? nI < wantI * 0.95 : nI === 0) || (wantC ? nC < wantC * 0.95 : nC === 0)
+    if (short || BACKFILL) {
+      try {
+        const rb = await rebuildDay(t, hist.names, MEMBERS, null)
+        if (!rb || !rb.nb) {
+          console.log('⚠️ datacenter 当日无数据（' + t + '）→ 依赖 clist 结果')
+        } else {
           let slot = hist.days.find(x => x.d === rb.d)
           const isNew = !slot
           if (!slot) { slot = { d: rb.d, ind: {}, con: {} }; hist.days.push(slot) }
           const preI = Object.keys(slot.ind || {}).length, preC = Object.keys(slot.con || {}).length
-          slot.ind = mergeBoards(slot.ind, rb.ind)
-          slot.con = mergeBoards(slot.con, rb.con)
-          /* t = 本次重算能达到的条数（datacenter 口径下的满分），s=2 = 单一确定源已取全。
-             这样闸门不会因为"历史档本来就少几个板块"把已修好的日子一直判成残缺。 */
-          slot.t = {
-            ind: Math.max(Number(slot.t && slot.t.ind) || 0, Object.keys(slot.ind).length),
-            con: Math.max(Number(slot.t && slot.t.con) || 0, Object.keys(slot.con).length)
+          /* 交叉自检：同一 BK 上 clist 与 datacenter 求和相差多少（口径漂移的早期预警） */
+          let cmp = 0, devSum = 0
+          for (const bk of Object.keys(rb.ind)) {
+            const a2 = slot.ind && slot.ind[bk], b2 = rb.ind[bk]
+            if (!a2 || !b2) continue
+            const d = Math.abs(b2[1] - a2[1])
+            if (Math.abs(a2[1]) > 50000) { cmp++; if (d / Math.abs(a2[1]) < 0.05) devSum++ }
           }
-          slot.s = { ind: 2, con: 2 }
-          slot.src = 'dc'    /* 自证来源：本日由 datacenter 求和重算，[2] 涨跌幅为 0（未知，页面不消费） */
-          repaired++
-          console.log('  ✔ ' + rb.d + (isNew ? ' 补入' : ' 修复') + '：行业 ' + Object.keys(rb.ind).length +
-            '（原 ' + preI + '）+ 概念 ' + Object.keys(rb.con).length + '（原 ' + preC + '）')
-        } catch (e) {
-          console.log('  ✖ ' + tg.d + ' 回补失败：' + e.message)
+          if (cmp >= 20) {
+            console.log('口径自检：' + cmp + ' 个行业板块与 clist 对比，' + devSum + ' 个误差 <5%（' +
+              (devSum * 100 / cmp).toFixed(0) + '%）')
+          }
+          if (isNew || BACKFILL) {
+            slot.ind = mergeBoards(slot.ind, rb.ind)
+            slot.con = mergeBoards(slot.con, rb.con)
+            slot.t = {
+              ind: Math.max(Number(slot.t && slot.t.ind) || 0, Object.keys(slot.ind).length),
+              con: Math.max(Number(slot.t && slot.t.con) || 0, Object.keys(slot.con).length)
+            }
+            slot.s = slot.s && slot.s.ind ? slot.s : { ind: 2, con: 2 }
+            slot.src = slot.src || 'dc'
+            repaired++
+            console.log('当日由 datacenter 重算补充：行业 ' + Object.keys(rb.ind).length +
+              '（原 ' + preI + '）+ 概念 ' + Object.keys(rb.con).length + '（原 ' + preC + '）')
+          }
+          dcInfo = { ind: Object.keys(rb.ind).length, con: Object.keys(rb.con).length }
         }
+      } catch (err) {
+        console.log('⚠️ 当日 datacenter 重算失败：' + err.message)
       }
-      hist.days.sort((a, b) => a.d < b.d ? -1 : 1)
     }
   }
 
+  /* ---- 当月缺口：小步可续回补（每天多次 run 逐步收敛，见 TOPUP_MAX 注释）---- */
+  let topped = 0
+  if (!NOMON) {
+    try { topped = await topUpDays(hist, monthPrefix, tradeDates) } catch (e) { console.log('⚠️ 缺口回补异常：' + e.message) }
+  }
+
   /* 月度累计：**只由 days 求和**（★ 2026-12-07 改）。
-   * 旧实现还要靠 362 次 daykline 去"直接采信"，实测成功率 4% → 白烧 8~11 分钟预算，
-   * 且拿到的是"只有 1 根"的脏数据。现在 days 由 clist（当日）+ datacenter（历史日自愈）
-   * 保证完整，mon 成为纯函数计算：无网络、无预算、可复现、与页面展示的 days 同源。 */
+   * 旧实现靠 362 次 daykline"直接采信"算 mon：实测成功率 4%，白烧 8~11 分钟预算，
+   * 还要处理"只有 1 根"的脏数据。现在 days 是唯一真源，mon 变成纯函数：
+   * 无网络、无预算、可复现，且与页面展示的 days 天然一致（不会出现"页面3天、月累计5天"）。 */
   if (!NOMON) {
     const buildMon = function (type) {
       const out = {}
@@ -774,11 +834,12 @@ async function repairDaysAndMon(hist, t, tradeDates, MEMBERS, monthPrefix) {
     hist.mon.nTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0).length
     const cov = Object.keys(hist.mon.ind).map(b => hist.mon.ind[b][2])
       .concat(Object.keys(hist.mon.con).map(b => hist.mon.con[b][2])).sort((a, b) => a - b)
+    const med = cov.length ? cov[cov.length >> 1] : 0
     console.log('mon(' + monthPrefix + ')：行业 ' + Object.keys(hist.mon.ind).length +
       ' / 概念 ' + Object.keys(hist.mon.con).length + ' 条，当月交易日 ' + hist.mon.nTrade +
-      ' 天，纳入天数中位 ' + (cov.length ? cov[cov.length >> 1] : 0))
+      ' 天，纳入天数中位 ' + med + (med < hist.mon.nTrade ? '（不完整，继续随轮次回补）' : '（已全）'))
   }
-  return { repaired: repaired, targets: targets }
+  return { repaired: repaired, topped: topped, dc: dcInfo }
 }
 
 async function main() {
