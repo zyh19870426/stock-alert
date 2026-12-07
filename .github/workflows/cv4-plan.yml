@@ -63,8 +63,10 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: python assert-cv4.py
 
+      # ★必须 always()：引擎/断言失败时这一步也要跑，否则 attempts 永不增加，
+      #   plan_gate 的「试满 3 次就停」形同虚设，坏掉的一天会每小时空跑一整夜。
       - name: 记录本次尝试
-        if: steps.gate.outputs.run == 'true'
+        if: always() && steps.gate.outputs.run == 'true'
         run: python plan_gate.py --kind cv4 --stamp
 
       - name: Commit data

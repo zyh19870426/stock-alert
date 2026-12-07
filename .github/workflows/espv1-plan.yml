@@ -62,8 +62,10 @@ jobs:
         run: python assert-plan.py
 
       # 记一次尝试：当天已成功（dataDate=今天）就不再重跑；失败则下一小时继续
+      # ★必须 always()：引擎/断言失败时这一步也要跑，否则 attempts 永不增加，
+      #   plan_gate 的「试满 3 次就停」形同虚设，坏掉的一天会每小时空跑一整夜。
       - name: 记录本次尝试
-        if: steps.gate.outputs.run == 'true'
+        if: always() && steps.gate.outputs.run == 'true'
         run: python plan_gate.py --kind espv1 --stamp
 
       - name: Commit data
