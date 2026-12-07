@@ -17,6 +17,11 @@ on:
     # cron 用 UTC：每小时第 33 分（与 espv1 的 :17、cv4 的 :47、watchdog 的 :53 错开拥堵）
     - cron: '33 * * * 1-5'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'normal=常规增量；backfill=补齐历史缺口（逐板块取 35 天，跳过 stk 省预算）'
+        required: false
+        default: 'normal'
 
 permissions:
   contents: write
@@ -53,9 +58,15 @@ jobs:
         id: gen
         if: steps.gate.outputs.run == 'true'
         run: |
+          # backfill 模式：一次性补齐 days 里的历史缺口（--backfill 关掉增量判定，
+          # 逐板块取 35 天并写回全部缺失日；--nostk 把预算全留给回补）。
+          MODE="${{ github.event.inputs.mode }}"
+          ARGS=""
+          if [ "$MODE" = "backfill" ]; then ARGS="--backfill --nostk"; fi
+          echo "模式=$MODE 参数=$ARGS"
           for i in 1 2 3; do
             echo "=== 资金流生成 第 $i/3 次 ==="
-            if node flow-daily.js; then
+            if node flow-daily.js $ARGS; then
               echo "✅ 第 $i 次成功"
               exit 0
             fi

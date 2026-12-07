@@ -74,6 +74,13 @@ function capSize(hist, maxBytes, minDays) {
 }
 const NOMON = process.argv.includes('--nomon')
 const NOSTK = process.argv.includes('--nostk')   /* 跳过「板块→前5个股」段（调试用） */
+/* ★ 2026-12-07 新增：--backfill
+ * 一次性补齐历史缺口（days 里缺的交易日、mon 只覆盖当月的问题）。
+ * 常规跑是"增量的"：当月交易日都已在 days 里就零请求 ⇒ 11-09~11-20 / 11-30 这些
+ * 当月之外的缺口永远不会被补。--backfill 关掉增量判定，对每个板块都取一次 daykline
+ * （一次请求回 35 天，35 天里所有缺失日期一并写回 days），并跳过 stk 段省预算。
+ * 用法：node flow-daily.js --backfill --nostk */
+const BACKFILL = process.argv.includes('--backfill')
 /* ★ 2026-12-07：60 → 30。原值 60 天让 flow-history.json 长到 1.06MB，**越过 GitHub
  * contents API 的单文件 1MB 硬上限** —— 超过后该 API 只回 931 字节空壳（实测），
  * 页面「权威源」整条失效，只剩 jsDelivr 一个源；CDN 一抖动/截断就整页「加载失败」。
@@ -98,25 +105,63 @@ const TOTAL_BUDGET_MS = 13 * 60 * 1000
 function leftMs() { return TOTAL_BUDGET_MS - (Date.now() - RUN_T0) }
 function outOfBudget() { return leftMs() <= 0 }
 
-/* ---------- 网络层：双传输 × 三域名回退（★ 2026-10-09 重写）----------
- * 实测结论（本机 + Actions 双向验证）：
- *   · fetch(undici) 打东财**高频即断连**：先 `UND_ERR_SOCKET: other side closed`，
- *     攒够次数后变 HTTP 502（10-09 run 37940977435 就死在这）；
- *   · https.get 同样会 ECONNRESET（限流与传输无关），但**带 timeout 后不会挂死**；
- *   · 三个域名 push2 / push2delay / push2his 共享同一风控，只能当**回退通道**，
- *     不能靠换域名突破限流 —— 真正的解药是**降频 + 退避 + 记忆上次成功的通道**。
- * ⇒ 传输方式 [https.get, fetch] × 域名 [delay, push2, his]，按上次成功通道优先。
- * ★ 2026-11-23：push2test 除名——它是东财【测试环境】，快照部分冻结在旧数据
- *   （实测海康威视冻结在 +10.01% 的历史涨停日，板块 clist 也缺当日新入榜个股），
- *   拿它当首位会把旧快照写进当日存档。首位改 push2delay，其余仍作回退。 */
-const EM_HOSTS = ['push2delay.eastmoney.com', 'push2.eastmoney.com', 'push2his.eastmoney.com']
-const EM_METHODS = ['https', 'fetch']
-var EM_CHAN = { m: 'https', h: 'push2delay.eastmoney.com' }
+/* ---------- 网络层：端点 → 域名 路由（★ 2026-12-07 实测推翻「多域名可互换」）----------
+ * 实测（Actions 出口，probe-em-hosts.js，2026-12-07 13:48，run 47834492084）：
+ * **域名不可互换**。同一个路径换到别的域名上不是"换出口"，而是"换错误"：
+ *   · clist（板块榜 fid=f62）   push2delay 3/3 → 200/10 ✅ | push2 502 | push2his ECONNRESET
+ *   · fflow·daykline（板块历史） push2his 18/18 → 200/35 ✅ | push2delay 200 但**只回 1 根** | push2 302
+ *   · push2ex 404；数字分片 82./17./63. 一律 302；http:80 同样被拒 ⇒ 都不是可用域名
+ *   单域名 500ms 间隔连打 18 次 18/18 成功 ⇒ 这个频段根本不触发限流。
+ *
+ * ⇒ 旧实现「六通道盲目互换 + 全局记住最后成功的域名」有两个真实后果：
+ *   ① clist 在 push2delay 成功后把 EM_CHAN 记成 push2delay，紧接着 daykline 也从 push2delay 起手，
+ *      拿到**只有 1 根 K 线**的 200 —— 不报错，静默丢掉 34 天历史。于是断档日永远补不齐，
+ *      当月累计退化成单日值（11-02~11-05「行业仅 1 条」正是这个机制）。
+ *   ② 每条请求先撞 6 个无效组合 = 把请求量放大 6 倍去喂风控，这才是"限流"的放大器。
+ * ⇒ 结论：按端点**固定域名**，不做跨端点互换；加**响应完整性校验**，残缺即报错不走静默；
+ *   限流的真正解药是「请求数少 + 校验严 + 退避」，不是换域名。 */
+const ROUTE = [
+  /* 板块榜：只有 push2delay 可用；push2 留作兜底（风控策略可能恢复，代价仅一次请求） */
+  { re: /\/api\/qt\/clist\/get/, hosts: ['push2delay.eastmoney.com', 'push2.eastmoney.com'], kind: 'clist' },
+  /* 板块历史：只有 push2his 可用，任何"回退"都是往坑里跳 */
+  { re: /fflow\/daykline\/get/, hosts: ['push2his.eastmoney.com'], kind: 'daykline' },
+]
+const ROUTE_DEFAULT = { hosts: ['push2delay.eastmoney.com'], kind: 'any' }
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
-/* ★ emSwap 只替换「可互换」的行情域名（test/delay/his 上 clist·fflow·stock/get 均可互换）；
-   **push2ex 不动** —— 其 getTopicZTPool 专用路径在 push2test 上 404（2026-10-10 实测）。 */
-function emSwap(url, host) { return String(url).replace(/push2(?:test|delay|his)?\.eastmoney\.com/, host) }
+function routeOf(url) {
+  for (const r of ROUTE) if (r.re.test(url)) return r
+  return ROUTE_DEFAULT
+}
+function hostSwap(url, host) {
+  return String(url).replace(/\/\/(?:[0-9]+\.)?push2(?:test|delay|his|ex)?\.eastmoney\.com\//, '//' + host + '/')
+}
+
+/* 响应完整性校验：东财对"打到不给力的域名"常常回 **200 + 残缺数据**，只看 statusCode
+ * 会把脏数据当成功写进存档（这是最伤的一类 bug：跑绿了，数据是错的）。
+ * 按端点各自定死最低要求：不满足就抛错 → 走重试/失败，绝不静默落盘。 */
+function emValidate(kind, j, url) {
+  if (!j || typeof j !== 'object') throw new Error('响应非对象')
+  const d = j.data
+  if (kind === 'clist') {
+    const diff = d && d.diff
+    if (!diff) throw new Error('clist 无 diff')
+    const n = Array.isArray(diff) ? diff.length : Object.keys(diff).length
+    if (n <= 0) throw new Error('clist diff 为空')
+    return j
+  }
+  if (kind === 'daykline') {
+    const kl = d && d.klines
+    if (!Array.isArray(kl)) throw new Error('daykline 无 klines')
+    /* lmt=35 的请求至少应有 20 根；只回 1 根 = 打到了"只给当日"的延时域名 */
+    const m = /[?&]lmt=(\d+)/.exec(url)
+    const lmt = m ? Number(m[1]) : 35
+    const need = Math.min(lmt, 20)
+    if (kl.length < need) throw new Error('daykline 被截断：只回 ' + kl.length + ' 根（应 ≥' + need + '）')
+    return j
+  }
+  return j
+}
 
 function httpsGetJson(url, ms) {
   return new Promise((resolve, reject) => {
@@ -131,7 +176,8 @@ function httpsGetJson(url, ms) {
     req.on('error', e => reject(new Error('请求失败: ' + (e && e.message ? e.message : e))))
   })
 }
-async function fetchGetJson(url, ms) {
+/* 非东财源（GitHub raw / jsDelivr）取 JSON：用 fetch 即可，与东财风控无关 */
+async function fetchJson(url, ms) {
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null
   const to = setTimeout(() => { try { ctl && ctl.abort() } catch (e) { } }, ms || 15000)
   try {
@@ -141,25 +187,20 @@ async function fetchGetJson(url, ms) {
   } finally { clearTimeout(to) }
 }
 
-/* 单次「全通道」尝试：按记忆通道优先，把 6 种组合轮一遍，成功即记忆并退出 */
+/* 单次尝试：按端点路由取域名，命中即校验；失败换路由内的下一个域名（通常只有一个） */
 async function emOnce(url, ms) {
-  const methods = [EM_CHAN.m].concat(EM_METHODS.filter(x => x !== EM_CHAN.m))
-  const hosts = [EM_CHAN.h].concat(EM_HOSTS.filter(x => x !== EM_CHAN.h))
+  const r = routeOf(url)
   let lastErr = null
-  for (const m of methods) {
-    for (const h of hosts) {
-      try {
-        const u = emSwap(url, h)
-        const j = (m === 'https') ? await httpsGetJson(u, ms) : await fetchGetJson(u, ms)
-        EM_CHAN = { m: m, h: h }
-        return j
-      } catch (e) { lastErr = e }
-    }
+  for (const h of r.hosts) {
+    try {
+      const u = hostSwap(url, h)
+      return emValidate(r.kind, await httpsGetJson(u, ms), u)
+    } catch (e) { lastErr = e }
   }
-  throw lastErr || new Error('东财全通道不可用')
+  throw lastErr || new Error('东财接口不可用')
 }
 
-/* 带指数退避的重试（2 次以上才有意义；每次内部已轮 6 通道） */
+/* 带指数退避的重试（每次内部按端点路由试域名，失败只重试同一端点） */
 async function getJSON(url, rounds) {
   const n = rounds === undefined ? 2 : rounds
   let lastErr = null
@@ -173,7 +214,7 @@ async function getJSON(url, rounds) {
   throw lastErr
 }
 
-/* daykline 单次（mon 回补用）：只走记忆通道 + 一次退避，绝不吃掉长等待 */
+/* daykline 单次（mon 回补用）：不做长退避，失败留给下一板块/次日，绝不把预算吃在等 */
 async function getJSONFast(url) {
   try { return await emOnce(url, 12000) } catch (e) {
     if (outOfBudget()) throw e
@@ -412,7 +453,7 @@ async function stkCheck() {
   ]
   let hist = null
   for (const u of urls) {
-    try { hist = await fetchGetJson(u, 20000); if (hist && hist.days) break } catch (e) { hist = null }
+    try { hist = await fetchJson(u, 20000); if (hist && hist.days) break } catch (e) { hist = null }
   }
   if (!hist || !hist.names) throw new Error('云端存档取不到，无法 stk 自检')
   const t = bjToday()
@@ -605,7 +646,7 @@ async function buildMonthIncremental(names, type, monthPrefix, days, tradeDates,
   const mon = {}
   const monthTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0)
   const lastTradeDay = monthTrade.length ? monthTrade[monthTrade.length - 1] : todayStr
-  let need = 0, ok = 0, direct = 0
+  let need = 0, ok = 0, direct = 0, bad = 0
   const t0 = Date.now()
   /* 回补预算 = min(全局剩余 − 90s 预留给写盘, 11 分钟)。
    * ★ 2026-10-10 由 8 分钟提到 11 分钟：589 个板块 × 400ms 间隔本身就是 3.9 分钟纯等待，
@@ -626,7 +667,8 @@ async function buildMonthIncremental(names, type, monthPrefix, days, tradeDates,
       ? monthTrade.every(d => have[d])
       : seqD.length > 0
     let best = monthFromSeq(seqD, monthPrefix)
-    if (!covered) {
+    /* ★ --backfill：跳过增量判定，每个板块都取一次，把 35 天窗口里所有缺口一次补齐 */
+    if (!covered || BACKFILL) {
       need++
       if (Date.now() - t0 > MON_BUDGET_MS) { if (best) mon[bk] = best; continue }  /* 预算到点：用已有的，剩余次日再补 */
       try {
@@ -641,7 +683,10 @@ async function buildMonthIncremental(names, type, monthPrefix, days, tradeDates,
         let added = 0
         for (const line of kl) {
           const p = String(line).split(',')
-          if (p.length < 2 || p[0].indexOf(monthPrefix) !== 0) continue
+          if (p.length < 2) continue
+          /* 常规跑只写"当月"缺失日；--backfill 时写窗口内**所有**缺失日（11-09~11-20 这类
+           * 跨月缺口只能靠它补，因为一次 daykline 就带 35 天，不要白不要） */
+          if (!BACKFILL && p[0].indexOf(monthPrefix) !== 0) continue
           if (have[p[0]]) continue
           const f = Math.round((parseFloat(p[1]) || 0) / 1e4)
           let slot = days.find(x => x.d === p[0])
@@ -651,7 +696,11 @@ async function buildMonthIncremental(names, type, monthPrefix, days, tradeDates,
         }
         ok++
         if (added) console.log('  · ' + bk + ' 回补 ' + added + ' 个缺失交易日')
-      } catch (e) { /* 失败次日重试 */ }
+      } catch (e) {
+        /* 失败次日重试；但要**说话**——静默吞错正是"跑绿了数据却是残的"的来源 */
+        bad++
+        if (bad <= 3) console.log('  ✖ ' + bk + ' daykline 失败：' + e.message)
+      }
       await new Promise(r => setTimeout(r, MON_GAP_MS))
     }
     if (best) mon[bk] = best
@@ -659,7 +708,7 @@ async function buildMonthIncremental(names, type, monthPrefix, days, tradeDates,
   const cov = Object.keys(mon).map(k => mon[k][2]).sort((a, b) => a - b)
   const med = cov.length ? cov[cov.length >> 1] : 0
   console.log('mon(' + (type === 2 ? 'ind' : 'con') + '): 回补 ' + need + ' 板块（成功 ' + ok +
-    '，其中直接采信 daykline ' + direct + '），mon 条目 ' + Object.keys(mon).length +
+    '，失败 ' + bad + '，其中直接采信 daykline ' + direct + '），mon 条目 ' + Object.keys(mon).length +
     '，当月交易日 ' + monthTrade.length + ' 天（最新 ' + lastTradeDay + '），纳入天数中位 ' + med)
   return mon
 }
@@ -862,6 +911,10 @@ if (require.main === module) {
     monthFromSeq: monthFromSeq,
     seqFromKlines: seqFromKlines,
     seqFromDays: seqFromDays,
+    /* ★ 2026-12-07：端点→域名 路由与响应校验，导出以便单测（这是"静默脏数据"的唯一闸门） */
+    routeOf: routeOf,
+    hostSwap: hostSwap,
+    emValidate: emValidate,
     STK_TOP_N: STK_TOP_N,
     qstr: qstr,
     /* ★ 2026-10-10：板块成员 / 板块名 / datacenter-web 通道导出，供 margin-sector.js 复用（单一真源） */
