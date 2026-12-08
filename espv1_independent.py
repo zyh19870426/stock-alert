@@ -78,6 +78,8 @@ P = {
     "trailIntraday": True, "exitMode": "break", "maxHoldDays": 20,
     "envStop": {"zbThr": 0.43, "premThr": -0.008,
                 "zbMa": 10, "premMa": 10, "minConsec": 5},
+    # ★2026-12-08 补齐本体 gateYz 情绪闸门（现役 1646 日触发 308 日，之前云端缺失=走样）
+    "gateYz": {"q": 0.80, "win": 250},
 }
 
 LOG = []
@@ -372,6 +374,42 @@ def enrich(boards, stocks):
     return boards
 
 
+def build_reg_limit(boards, stocks, N):
+    """★本体 build_relimit 同源：昨日涨停股今日再封率 REG[t]（None=无样本）。
+       用于 gateYz 情绪闸门（再封率 > 近 win 日 q 分位 => 今晚不选股）。"""
+    reg = [None] * N
+    for t in range(1, N):
+        hit = tot = 0
+        for b in boards[t - 1]:
+            s = stocks.get(b["code"])
+            if not s:
+                continue
+            c0 = s["c"][t - 1] if t - 1 < len(s["c"]) else 0
+            c1 = s["c"][t] if t < len(s["c"]) else 0
+            if not (c0 > 0) or not (s["has"][t] and s["has"][t - 1]):
+                continue
+            tot += 1
+            if c1 >= limit_up_cents(b["code"], c0):
+                hit += 1
+        reg[t] = (hit / tot) if tot else None
+    return reg
+
+
+def gate_hit(reg_t, reg_hist, g):
+    """★本体 gate_hit 同源：今日再封率 > 近 win 日 q 分位 => 停手（样本不足不拦）。"""
+    if not g or reg_t is None or not math.isfinite(reg_t):
+        return False, None
+    win = g.get("win") or 250
+    q = g.get("q") if g.get("q") is not None else 0.70
+    min_n = g.get("minN") if g.get("minN") is not None else int(math.ceil(win * 0.5))
+    h = [v for v in reg_hist if v is not None and math.isfinite(v)]
+    if len(h) < min_n:
+        return False, len(h)
+    h.sort()
+    thr = h[int(math.floor(len(h) * q))]
+    return (reg_t > thr), thr
+
+
 def compute_gate(stocks, boards, dates, N):
     """环境停手闸门（与 compute_env_signal 同口径）"""
     es = P["envStop"]
@@ -439,6 +477,17 @@ def compute_gate(stocks, boards, dates, N):
         if ok:
             paused_set.add(t)
 
+    # ★gateYz 情绪闸门（本体 PARAMS 启用，现役 1646 日触发 308 日）：
+    #   今日再封率 > 近 win 日 q 分位 => 今晚不选股。之前云端缺失 = 走样。
+    gy = P.get("gateYz") or {}
+    gy_win = gy.get("win") or 250
+    reg = build_reg_limit(boards, stocks, N)
+    reg_today = reg[N - 1] if N else None
+    reg_hist = [reg[k] for k in range(max(0, (N - 1) - gy_win), N - 1)] if N else []
+    gy_hit, gy_thr = gate_hit(reg_today, reg_hist, gy)
+    if gy_hit:
+        paused_set.add(N - 1)
+
     consec = 0
     t = N - 1
     while t >= 0 and trig[t]:
@@ -455,6 +504,7 @@ def compute_gate(stocks, boards, dates, N):
         "zbMaWin": zbMa_w, "premMaWin": premMa_w,
         "zbRateToday": zbRate.get(N - 1),
         "boardCount": len(boards[N - 1]) if N else 0,
+        "regToday": reg_today, "regThr": gy_thr, "regHit": bool(gy_hit),
         "detailByDate": {dates[t]: detail[t] for t in range(N)},
         "hitByDate": {dates[t]: bool(trig[t]) for t in range(N)},
     }
@@ -702,42 +752,66 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
              "sellable": held_days >= 1, "source": "ledger"}
         reason = ""
         close_c = None
+        sell_c = None          # ★成交价：止损/回撤按触发线价，跳空按开盘价，断板/到期按收盘价
         if s and ti is not None and ti < N and s["has"][ti]:
             close_c = s["c"][ti]
-            # 更新高水位（含当日最高）
-            if ti < len(s["h"]) and s["h"][ti] > hw_c:
-                hw_c = s["h"][ti]
+            open_c = s["o"][ti] if ti < len(s["o"]) else 0
+            high_c = s["h"][ti] if ti < len(s["h"]) else 0
+            low_c = s["l"][ti] if ti < len(s["l"]) else 0
+            hw_before = hw_c    # ★回撤线用「昨日高水位」，当日新高另算日内回落（本体 trailIntraday）
+            # 更新高水位（含当日最高），供下一交易日使用
+            if high_c > hw_c:
+                hw_c = high_c
                 r["highWater"] = round(hw_c / 100.0, 2)
-                trail_c = jsround(hw_c * (1 - P["trailPct"] / 100.0))
-                r["trail"] = round(trail_c / 100.0, 2)
+            trail_c = jsround(hw_before * (1 - P["trailPct"] / 100.0))
+            r["trail"] = round(trail_c / 100.0, 2)
             prev_c = s["c"][ti - 1] if ti >= 1 and s["has"][ti - 1] else 0
             lu_c = limit_up_cents(code, prev_c)
             ld_c = limit_down_cents(code, prev_c)
-            # QMT 卖出顺序：跌停封死顺延 → 止损 → 回撤 → 封板持有 → 断板卖 → 到期卖
-            # ★2026-12-08 用户定案：一字跌停封死一律顺延，不限持有天数
-            #   （买入当天就封死也卖不出；原来加了 held_days>=1 会误走到止损分支把卖不出的票记成卖出）。
-            if close_c <= ld_c and ld_c > 0 and abs(close_c - ld_c) <= 5:
+            # ★严格照 ESP-V1 本体 exit_decision 顺序（不可调换）：
+            #   ①开盘跌停封死→顺延 ②开盘跳空止损(按开盘价) ③开盘跳空回撤(按开盘价)
+            #   ④盘中最低价触止损/回撤(按触发线价) ⑤日内创新高回落(按回落线价)
+            #   ⑥断板 ⑦到期（⑥⑦按收盘价且需 held_days>=1）
+            # ★2026-12-08 用户定案：跌停封死一律顺延，不限持有天数。
+            if open_c and ld_c > 0 and open_c <= ld_c and abs(open_c - ld_c) <= 5:
                 r["state"] = "limitdown"
-                events.append("%s %s 一字跌停封死（%.2f），今日卖不出，顺延下一交易日"
-                              % (code, p.get("name") or "", close_c / 100.0))
-            elif close_c <= stop_c and held_days >= 1:
-                reason = "止损"
-            elif close_c <= trail_c and held_days >= 1:
-                reason = "回撤"
-            elif lu_c > 0 and abs(close_c - lu_c) <= 5:
-                r["state"] = "sealed"
-            elif held_days >= 1 and lu_c > 0 and close_c < lu_c:
-                reason = "断板"
-            elif held_days >= P["maxHoldDays"]:
-                reason = "到期"
+                events.append("%s %s 开盘跌停封死（%.2f），今日卖不出，顺延下一交易日"
+                              % (code, p.get("name") or "", open_c / 100.0))
+            elif not (close_c <= ld_c and ld_c > 0 and abs(close_c - ld_c) <= 5):
+                # 收盘也封死跌停 → 卖不出（覆盖盘中曾触线后跌停的边界）
+                if open_c and stop_c and open_c <= stop_c:
+                    reason, sell_c = "止损", open_c
+                elif open_c and trail_c and open_c <= trail_c:
+                    reason, sell_c = "回撤", open_c
+                elif low_c and stop_c and low_c <= stop_c and low_c <= trail_c and trail_c > 0:
+                    reason, sell_c = "止损", min(stop_c, trail_c)
+                elif low_c and stop_c and low_c <= stop_c:
+                    reason, sell_c = "止损", stop_c
+                elif low_c and trail_c and low_c <= trail_c:
+                    reason, sell_c = "回撤", trail_c
+                elif P.get("trailIntraday") and high_c > hw_before and trail_c > 0:
+                    trail1_c = jsround(high_c * (1 - P["trailPct"] / 100.0))
+                    if low_c and low_c <= trail1_c and trail1_c > trail_c:
+                        reason, sell_c = "回撤", trail1_c
+                elif held_days >= 1 and lu_c > 0 and abs(close_c - lu_c) <= 5:
+                    r["state"] = "sealed"
+                elif held_days >= 1 and lu_c > 0 and close_c < lu_c:
+                    reason, sell_c = "断板", close_c
+                elif held_days >= P["maxHoldDays"]:
+                    reason, sell_c = "到期", close_c
+                else:
+                    r["state"] = "hold" if held_days >= 1 else "new"
             else:
-                r["state"] = "hold" if held_days >= 1 else "new"
+                r["state"] = "limitdown"
+                events.append("%s %s 收盘跌停封死（%.2f），今日卖不出，顺延下一交易日"
+                              % (code, p.get("name") or "", close_c / 100.0))
         else:
             r["state"] = "new" if held_days < 1 else "hold"   # 行情缺失不误判卖出
             events.append("%s 数据日无行情，保留持仓不误卖" % code)
 
         if reason:
-            sell_c = close_c if close_c else cost_c
+            if sell_c is None:
+                sell_c = close_c if close_c else cost_c
             pnl = (sell_c - cost_c) / cost_c * 100 if cost_c else 0
             sh = int(p.get("shares") or 0)
             # ★2026-12-08：账本必须带股数与盈亏金额，页面总收益才能精确累加
@@ -1071,6 +1145,13 @@ def main():
             "limitUpIf5": round(jsround(prev_c * 1.05) / 100.0, 2) if has_st else None,
         })
 
+    # ★闸门真拦候选（与本体 paused_close 一致）：envStop 或 gateYz 任一停手 => 今晚不出买入候选。
+    #   之前云端只把 paused 写进状态、候选照出，页面显示"停手"但账本次日仍买入 = 走样。
+    if gate["paused"]:
+        log("     ★闸门停手（envStop命中=%s / gateYz再封率=%s）=> 今晚不出买入候选，仅滚账本"
+            % (bool(trig[N - 1]) if N else False, bool(gy_hit)))
+        cand_out = []
+
     # ★ 账本滚动：持仓全部来自「待买成功买入」推演，不再读真实 positions.json
     budget = float(os.environ.get("ESP_BUY_BUDGET") or 430000)
     led = load_ledger()
@@ -1179,6 +1260,8 @@ def main():
             "needConsec": gate["needConsec"],
             "zbRateToday": gate["zbRateToday"],
             "boardCount": gate["boardCount"],
+            "regToday": gate.get("regToday"), "regThr": gate.get("regThr"),
+            "regHit": gate.get("regHit"),
         },
         "candidates": cand_out,
         "positions": positions,
