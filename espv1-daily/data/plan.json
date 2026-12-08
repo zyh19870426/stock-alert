@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-08T19:11:46+08:00",
- "elapsedSec": 810.2,
+ "generatedAt": "2026-12-09T06:37:56+08:00",
+ "elapsedSec": 645.6,
  "dataDate": "2026-12-08",
  "targetDate": "2026-12-09",
- "today": "2026-12-08",
+ "today": "2026-12-09",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-08 19:11:45",
+  "bjNow": "2026-12-09 06:37:55",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -141,8 +141,6 @@
   "pending": [],
   "closed": [],
   "events": [
-   "买入 603112 华翔股份：2026-12-08 开盘 17.80 × 24100股",
-   "买入 600983 惠而浦：2026-12-08 开盘 9.49 × 45300股",
    "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
