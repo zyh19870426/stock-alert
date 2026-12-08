@@ -1084,9 +1084,12 @@ def main():
 
     log("[4/5] 环境闸门…")
     gate = compute_gate(stocks, boards, dates, N)
-    log("     %s  zbMa=%.4f  premLag=%+.4f  连续命中=%d/%d  =>  %s"
+    log("     %s  zbMa=%.4f  premLag=%+.4f  连续命中=%d/%d  再封率=%s(阈值%s)  =>  %s"
         % (gate["date"], gate["zbMa"] or 0, gate["premLag"] or 0,
-           gate["consecNow"], gate["needConsec"], "停手" if gate["paused"] else "放行"))
+           gate["consecNow"], gate["needConsec"],
+           ("%.4f" % gate["regToday"]) if gate.get("regToday") is not None else "—",
+           ("%.4f" % gate["regThr"]) if gate.get("regThr") is not None else "—",
+           "停手" if gate["paused"] else "放行"))
 
     log("[5/5] 选股…")
     held = {c for c in load_positions().keys()}
@@ -1148,8 +1151,11 @@ def main():
     # ★闸门真拦候选（与本体 paused_close 一致）：envStop 或 gateYz 任一停手 => 今晚不出买入候选。
     #   之前云端只把 paused 写进状态、候选照出，页面显示"停手"但账本次日仍买入 = 走样。
     if gate["paused"]:
-        log("     ★闸门停手（envStop命中=%s / gateYz再封率=%s）=> 今晚不出买入候选，仅滚账本"
-            % (bool(trig[N - 1]) if N else False, bool(gy_hit)))
+        log("     ★闸门停手（envStop连续命中=%d / gateYz再封率命中=%s，今日再封率=%s 阈值=%s）"
+            " => 今晚不出买入候选，仅滚账本"
+            % (gate["consecNow"], gate.get("regHit"),
+               ("%.4f" % gate["regToday"]) if gate.get("regToday") is not None else "无样本",
+               ("%.4f" % gate["regThr"]) if gate.get("regThr") is not None else "—"))
         cand_out = []
 
     # ★ 账本滚动：持仓全部来自「待买成功买入」推演，不再读真实 positions.json
