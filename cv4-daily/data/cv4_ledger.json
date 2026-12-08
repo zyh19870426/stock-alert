@@ -1,6 +1,6 @@
 {
  "version": "1.0",
- "asOf": "2026-12-07",
+ "asOf": "2026-12-08",
  "watch": {
   "600894": {
    "name": "广日股份",
@@ -40,6 +40,22 @@
    "trigDate": "2026-12-07",
    "refPrice": 2.98,
    "expireDate": "2026-12-21",
+   "channel": "hs300"
+  },
+  "601518": {
+   "name": "吉林高速",
+   "refDate": "2026-12-08",
+   "trigDate": "2026-12-08",
+   "refPrice": 2.86,
+   "expireDate": "2026-12-22",
+   "channel": "cold"
+  },
+  "300628": {
+   "name": "亿联网络",
+   "refDate": "2026-12-08",
+   "trigDate": "2026-12-08",
+   "refPrice": 42.75,
+   "expireDate": "2026-12-22",
    "channel": "hs300"
   }
  },
