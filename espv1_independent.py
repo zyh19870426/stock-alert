@@ -655,6 +655,14 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
             events.append("%s 买入日 %s 无开盘价，本次不买入（保留待买）" % (b["code"], bd))
             still_pending.append(b)
             continue
+        # ★2026-12-08 用户定案：一字板弃买。开盘价=当日涨停价时实盘买不到，
+        #   账本与页面必须同口径弃买，否则今天页面不买、明天账本补买，总收益会跳一笔。
+        prev_c = (s["c"][ti - 1] if (s and ti is not None and ti >= 1 and s["has"][ti - 1]) else 0)
+        lu_open = limit_up_cents(b["code"], prev_c)
+        if lu_open > 0 and op >= lu_open - 1:
+            events.append("弃买 %s %s：%s 开盘 %.2f = 涨停 %.2f（一字板买不到）"
+                          % (b["code"], b.get("name") or "", bd, op / 100.0, lu_open / 100.0))
+            continue
         cost = op / 100.0
         hi = op
         if s and ti is not None:
@@ -706,8 +714,12 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
             lu_c = limit_up_cents(code, prev_c)
             ld_c = limit_down_cents(code, prev_c)
             # QMT 卖出顺序：跌停封死顺延 → 止损 → 回撤 → 封板持有 → 断板卖 → 到期卖
-            if close_c <= ld_c and ld_c > 0 and abs(close_c - ld_c) <= 5 and held_days >= 1:
+            # ★2026-12-08 用户定案：一字跌停封死一律顺延，不限持有天数
+            #   （买入当天就封死也卖不出；原来加了 held_days>=1 会误走到止损分支把卖不出的票记成卖出）。
+            if close_c <= ld_c and ld_c > 0 and abs(close_c - ld_c) <= 5:
                 r["state"] = "limitdown"
+                events.append("%s %s 一字跌停封死（%.2f），今日卖不出，顺延下一交易日"
+                              % (code, p.get("name") or "", close_c / 100.0))
             elif close_c <= stop_c and held_days >= 1:
                 reason = "止损"
             elif close_c <= trail_c and held_days >= 1:
@@ -727,10 +739,14 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
         if reason:
             sell_c = close_c if close_c else cost_c
             pnl = (sell_c - cost_c) / cost_c * 100 if cost_c else 0
+            sh = int(p.get("shares") or 0)
+            # ★2026-12-08：账本必须带股数与盈亏金额，页面总收益才能精确累加
+            #   （旧记录只有 pnlPct，页面只能按每只预算估算，会标"估算"）
             rec = {"code": code, "name": p.get("name") or "",
                    "buyDate": p.get("buyDate"), "sellDate": buy_date,
                    "buyPrice": round(cost_c / 100.0, 2), "sellPrice": round(sell_c / 100.0, 2),
                    "reason": reason, "pnlPct": round(pnl, 2), "heldDays": held_days,
+                   "shares": sh, "pnlAmt": round((sell_c - cost_c) / 100.0 * sh, 2),
                    "auto": True}
             key = (code, buy_date)
             if key not in {(c["code"], c["sellDate"]) for c in led["closed"]}:
@@ -999,9 +1015,7 @@ def main():
            gate["consecNow"], gate["needConsec"], "停手" if gate["paused"] else "放行"))
 
     log("[5/5] 选股…")
-    # ★ 选股排除"已持有"：用模拟账本持仓（与卖出判定同源），不再读真实 positions.json
-    led = load_ledger()
-    held = {p["code"] for p in led.get("positions", [])}
+    held = {c for c in load_positions().keys()}
     held_bare = {c.split(".")[0] for c in held}
     lhb_in_window, bj_now = lhb_window_ok()
     lhb_blocked = ""
@@ -1059,6 +1073,7 @@ def main():
 
     # ★ 账本滚动：持仓全部来自「待买成功买入」推演，不再读真实 positions.json
     budget = float(os.environ.get("ESP_BUY_BUDGET") or 430000)
+    led = load_ledger()
     today_str = dates[-1]
     target_str = target.isoformat()
     positions, led_events = roll_ledger(led, cand_out, dates, stocks, N,

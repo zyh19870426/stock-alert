@@ -1,28 +1,40 @@
 name: espv1-plan
 
-# ★2026-12-07 改为「每小时触发 + 闸门判定」（原写法只有 18:40 / 20:00 两个固定时点）
+# ★2026-12-05 新增：ESP-V1 每日操作清单（云端独立复算，不依赖本机、不依赖 QMT）
 #
-# 为什么改（实测证据）：
-#   本仓 schedule 系统性延迟 4.5~14.5 小时（nt-hourly-sync.yml 里有完整记录）。
-#   12-05 18:40 那次的 run 实际在 12-06 18:51 UTC 才执行；12-06 18:40 那次拖到
-#   12-07 02:51（北京时间）才生效。固定时点一旦被推迟，当天收盘后的清单就没了。
-#   ⇒ 改成每小时第 17 分触发，由 plan_gate.py 判断「这一小时要不要真跑」：
-#     未到 18:40 跳过 / 今天收盘后已成功复算跳过 / 今天试了 3 次仍无当日数据跳过。
-#     无论 GitHub 把哪一次推迟到几点，当天总有一次落在 18:40 之后。
-#
-# 口径不变：
+# 与 espv1-signal.yml 的区别（不要混）：
 #   espv1-signal.yml = 兜底事实层（Node，自己承认 zbMa 差 3~7pp，只给参考值）
-#   espv1-plan.yml   = 主口径（Python espv1_independent.py，闸门/选股/止损线与实盘逐位对齐）
-#   龙虎榜 18:00 才披露，espv1_independent.py 内置 lhb_window_ok() 硬闸门：
-#   未到 18:40 一律不出买入候选，assert-plan.py 也会红灯复核。
+#   espv1-plan.yml   = 主口径（Python espv1_independent.py，闸门/选股/止损线与实盘
+#                      逐位对齐：12-03 zbMa 差 7.5e-05、选股 amtRatio/amount 逐位一致）
+#   所以本 workflow 产出直接写 espv1-daily/data/plan.json，页面读它当作当日操作清单。
+#
+# ★时点（2026-12-05 用户提醒后按 QMT 规则修正）：北京 18:40（UTC 10:40）+ 20:00（UTC 12:00）补跑。
+#   不能用 15:40：QMT 本体 QMT_EVENING_WINDOW=("184000","235959")，15:05 那轮只预演不下单；
+#   龙虎榜由交易所在 T 日 18:00 左右才公布，选股必须等 18:40（源码注释第 25-27 行）。
+#   脚本内置 lhb_window_ok() 硬闸门：未到 18:40 一律不出买入候选，assert-plan.py 也会红灯复核。
+#   本仓 schedule 实测系统性晚 4.5~14.5h（见 nt-hourly-sync.yml 注释），所以给两个时点兜底。
+#   页面白天看到的清单是「昨晚 18:40 生成、目标日=今天」的那份，已经过龙虎榜校验，合规。
 #
 # 数据源：新浪日线 + 新浪全市场分页 + 东财龙虎榜（全部公开接口，无需 QMT）
 # 依赖：纯 Python 标准库，无 pip 安装。
 
 on:
   schedule:
-    - cron: '17 * * * *'      # 每小时第 17 分（避开整点拥堵），是否真跑由 gate 决定
-  workflow_dispatch:          # 手动触发 = 强制复算
+    # ★2026-12-08 新增「收盘结账」时点：北京 15:25（UTC 07:25）。
+    #   原因：龙虎榜 18:00 才披露，选股必须等 18:40；但账本（今日待买→按开盘价成交、
+    #   今日持仓→按收盘价判定卖出）不需要龙虎榜，收盘就能结。原来要等到 18:40，
+    #   页面在 15:00~18:40 只能靠前端推演；加了这一跑，跨设备打开也能看到当天已卖出。
+    #   脚本 lhb_window_ok() 按「当前北京时间」判断：15:25 跑时 candidates=[]；
+    #   若 GitHub 延迟把它拖到 18:40 之后跑，会自动按正常选股出候选，不会覆盖掉合规清单。
+    #   18:40 那跑会再覆盖一次，把下一交易日候选补上。
+    - cron: '25 7 * * 1-5'    # 北京 15:25 收盘结账（只滚账本，不出买入候选）
+    # 每天（含周末）18:40：周末跑一次能把上周最后一个交易日的清单补成「18:40 后合规版」，
+    # 供下周一开盘使用；数据日不变时会走「无变化则不提交」，不产生噪音。
+    - cron: '40 10 * * *'     # 北京 18:40（QMT 选股窗口起点，龙虎榜已披露）
+    - cron: '0 12 * * 1-5'    # 北京 20:00 补跑（工作日）
+  # ★不用 push 触发：否则推代码的瞬间会按当时时刻（比如 17:00）跑出一份
+  #   「候选为空」的 plan.json 覆盖掉昨晚的合规清单。需要手动补跑用 workflow_dispatch。
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -45,66 +57,46 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: 闸门：这一小时要不要真跑
-        id: gate
-        run: |
-          python plan_gate.py --kind espv1 ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
-
       - name: 生成当日操作清单
-        if: steps.gate.outputs.run == 'true'
         run: |
           set -o pipefail
           python espv1_independent.py 2>&1 | tee espv1-daily/data/plan-run.log
 
       # 数据异常必须显式报状态（禁止静默放行）：算不出来 / 样本不全 / 大面积取数失败都红灯
       - name: Assert 产出有效
-        if: steps.gate.outputs.run == 'true'
         run: python assert-plan.py
 
-      # 记一次尝试：当天已成功（dataDate=今天）就不再重跑；失败则下一小时继续
-      # ★必须 always()：引擎/断言失败时这一步也要跑，否则 attempts 永不增加，
-      #   plan_gate 的「试满 3 次就停」形同虚设，坏掉的一天会每小时空跑一整夜。
-      - name: 记录本次尝试
-        if: always() && steps.gate.outputs.run == 'true'
-        run: python plan_gate.py --kind espv1 --stamp
-
       - name: Commit data
-        if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json; do
-            [ -f "$f" ] && git add -f "$f"
-          done
-          if git diff --cached --quiet; then echo "数据无变化（同日重跑/非交易日）"; exit 0; fi
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then echo "数据无变化（非交易日或同日重跑）"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: espv1 plan $(date +%Y-%m-%d) [skip ci]"
           ok=0
-          for i in 1 2 3 4 5; do
+          for i in 1 2 3; do
             if git push; then ok=1; break; fi
-            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
-            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+            echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
             sleep $((i * 5))
           done
-          if [ "$ok" != "1" ]; then echo "::error::连续 5 次推送失败，数据未上云"; exit 1; fi
+          if [ "$ok" != "1" ]; then echo "::error::连续 3 次推送失败，数据未上云"; exit 1; fi
           echo "push OK（第 $i 次尝试）"
 
       - name: Purge jsDelivr cache
-        if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json; do
-            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
-          done
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/plan.json" || true
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/ledger.json" || true
           echo purged
 
-      # 失败时把运行日志单独落盘提交，否则云端跑不了根本看不到原因
-      - name: Commit run log (only on failure)
-        if: failure() && steps.gate.outputs.run == 'true'
+      # 失败也要能看到原因（云端跑不了本来就没法看日志）：日志单独落盘提交
+      - name: Commit run log
+        if: always()
         run: |
           [ -f espv1-daily/data/plan-run.log ] || exit 0
           git add -f espv1-daily/data/plan-run.log
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: espv1 plan run log (failed) [skip ci]"
-          git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
-          git push || true
+          git commit -m "chore: espv1 plan run log [skip ci]"
+          git push || (git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" && git push) || true
