@@ -33,62 +33,10 @@ const https = require('https')
 
 const DIR = __dirname
 const HIST_PATH = path.join(DIR, 'flow-history.json')
-/* 当日存档「完整度印记」：{d, attempts, ok, nInd, nCon, expInd, expCon, sInd, sCon, at}
- * 由本脚本写盘成功后更新 ok/条数，由 flow-stamp.js --bump 在每次尝试后递增 attempts，
- * 由 flow-gate.js 读取判断「今天还要不要再补一次」。 */
-const STAMP_PATH = path.join(DIR, 'flow-stamp.json')
 const DRY = process.argv.includes('--dry')
-
-/* ================= 当日存档合并与完整度判定（2026-12-07，纯函数、可单测）=================
- * mergeBoards：同一 BK 用新值，旧有新无的保留 —— 多轮补跑只增不减。
- *   为什么不整体替换：闸门现在会在当日残缺时当天再补（最多 3 次）。若后一轮少取一截就
- *   把当日记录整体替换，前面已取到的板块会被覆盖丢失，越补越差（11-02~11-05 行业仅 1 条、
- *   12-01 概念仅 13 条、12-04 行业 100/概念 97 就是这样留下的残缺档）。
- * covered：n 是否达到「接口自证的应有条数」的 90%，且两侧都成功过。
- *   基准 t 来自 clist 返回的 data.total（与 pz 上限取小），不是人为阈值，
- *   也不用历史中位数（历史口径变过：10 月底 346/486，11 月起 200/160，中位数会误判）。 */
-function mergeBoards(a, b) {
-  const o = {}
-  if (a) for (const k of Object.keys(a)) o[k] = a[k]
-  if (b) for (const k of Object.keys(b)) o[k] = b[k]
-  return o
-}
-function boardsCovered(n, total, sides) {
-  if (!total || !Number(total)) return false   /* 无基准 ⇒ 不可判定，按未达标处理（最多多跑 2 次） */
-  return n >= Math.floor(Number(total) * 0.9) && Number(sides) >= 2
-}
-/* capSize：把存档裁到 maxBytes 以内（从最老的 days 开始丢），返回最终 JSON 与裁剪天数。
- * 为什么需要：flow-history.json 涨到 1.06MB 就越过 GitHub contents API 的单文件 1MB 上限，
- * 超过后该 API 只回 931 字节空壳（2026-12-07 实测）→ 页面「权威源」整条失效，只剩
- * jsDelivr 单源，CDN 一抖动/截断就整页「加载失败」。所以体积必须有硬上限。 */
-function capSize(hist, maxBytes, minDays) {
-  const floor = Math.max(1, Number(minDays) || 5)
-  let body = JSON.stringify(hist)
-  let trimmed = 0
-  while (Buffer.byteLength(body) > maxBytes && hist.days.length > floor) {
-    hist.days.shift()
-    trimmed++
-    body = JSON.stringify(hist)
-  }
-  return { body: body, trimmed: trimmed, bytes: Buffer.byteLength(body) }
-}
 const NOMON = process.argv.includes('--nomon')
 const NOSTK = process.argv.includes('--nostk')   /* 跳过「板块→前5个股」段（调试用） */
-/* ★ 2026-12-07 新增：--backfill
- * 一次性补齐历史缺口（days 里缺的交易日、mon 只覆盖当月的问题）。
- * 常规跑是"增量的"：当月交易日都已在 days 里就零请求 ⇒ 11-09~11-20 / 11-30 这些
- * 当月之外的缺口永远不会被补。--backfill 关掉增量判定，对每个板块都取一次 daykline
- * （一次请求回 35 天，35 天里所有缺失日期一并写回 days），并跳过 stk 段省预算。
- * 用法：node flow-daily.js --backfill --nostk */
-const BACKFILL = process.argv.includes('--backfill')
-/* ★ 2026-12-07：60 → 30。原值 60 天让 flow-history.json 长到 1.06MB，**越过 GitHub
- * contents API 的单文件 1MB 硬上限** —— 超过后该 API 只回 931 字节空壳（实测），
- * 页面「权威源」整条失效，只剩 jsDelivr 一个源；CDN 一抖动/截断就整页「加载失败」。
- * 页面只用 days 做「当月」遍历（月度累计另有 mon 字段），30 天足够。
- * 真正的护栏是下面的 MAX_BYTES 体积硬守卫，KEEP 只是正常水位。 */
-const KEEP = 30
-/* 体积上限：留出余量守住 1MB，确保 contents API / raw 两条通道始终可用 */
-const MAX_BYTES = 900 * 1024
+const KEEP = 60
 const UA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Referer': 'https://quote.eastmoney.com/' }
 const MON_GAP_MS = 400   /* ★ 2026-10-09 由 250ms 提到 700ms：东财对高频是**直接断连**
                           *   （实测 ECONNRESET / UND_ERR_SOCKET / 502），250ms 连续打 589 个
@@ -105,63 +53,25 @@ const TOTAL_BUDGET_MS = 13 * 60 * 1000
 function leftMs() { return TOTAL_BUDGET_MS - (Date.now() - RUN_T0) }
 function outOfBudget() { return leftMs() <= 0 }
 
-/* ---------- 网络层：端点 → 域名 路由（★ 2026-12-07 实测推翻「多域名可互换」）----------
- * 实测（Actions 出口，probe-em-hosts.js，2026-12-07 13:48，run 47834492084）：
- * **域名不可互换**。同一个路径换到别的域名上不是"换出口"，而是"换错误"：
- *   · clist（板块榜 fid=f62）   push2delay 3/3 → 200/10 ✅ | push2 502 | push2his ECONNRESET
- *   · fflow·daykline（板块历史） push2his 18/18 → 200/35 ✅ | push2delay 200 但**只回 1 根** | push2 302
- *   · push2ex 404；数字分片 82./17./63. 一律 302；http:80 同样被拒 ⇒ 都不是可用域名
- *   单域名 500ms 间隔连打 18 次 18/18 成功 ⇒ 这个频段根本不触发限流。
- *
- * ⇒ 旧实现「六通道盲目互换 + 全局记住最后成功的域名」有两个真实后果：
- *   ① clist 在 push2delay 成功后把 EM_CHAN 记成 push2delay，紧接着 daykline 也从 push2delay 起手，
- *      拿到**只有 1 根 K 线**的 200 —— 不报错，静默丢掉 34 天历史。于是断档日永远补不齐，
- *      当月累计退化成单日值（11-02~11-05「行业仅 1 条」正是这个机制）。
- *   ② 每条请求先撞 6 个无效组合 = 把请求量放大 6 倍去喂风控，这才是"限流"的放大器。
- * ⇒ 结论：按端点**固定域名**，不做跨端点互换；加**响应完整性校验**，残缺即报错不走静默；
- *   限流的真正解药是「请求数少 + 校验严 + 退避」，不是换域名。 */
-const ROUTE = [
-  /* 板块榜：只有 push2delay 可用；push2 留作兜底（风控策略可能恢复，代价仅一次请求） */
-  { re: /\/api\/qt\/clist\/get/, hosts: ['push2delay.eastmoney.com', 'push2.eastmoney.com'], kind: 'clist' },
-  /* 板块历史：只有 push2his 可用，任何"回退"都是往坑里跳 */
-  { re: /fflow\/daykline\/get/, hosts: ['push2his.eastmoney.com'], kind: 'daykline' },
-]
-const ROUTE_DEFAULT = { hosts: ['push2delay.eastmoney.com'], kind: 'any' }
+/* ---------- 网络层：双传输 × 三域名回退（★ 2026-10-09 重写）----------
+ * 实测结论（本机 + Actions 双向验证）：
+ *   · fetch(undici) 打东财**高频即断连**：先 `UND_ERR_SOCKET: other side closed`，
+ *     攒够次数后变 HTTP 502（10-09 run 37940977435 就死在这）；
+ *   · https.get 同样会 ECONNRESET（限流与传输无关），但**带 timeout 后不会挂死**；
+ *   · 三个域名 push2 / push2delay / push2his 共享同一风控，只能当**回退通道**，
+ *     不能靠换域名突破限流 —— 真正的解药是**降频 + 退避 + 记忆上次成功的通道**。
+ * ⇒ 传输方式 [https.get, fetch] × 域名 [delay, push2, his]，按上次成功通道优先。
+ * ★ 2026-11-23：push2test 除名——它是东财【测试环境】，快照部分冻结在旧数据
+ *   （实测海康威视冻结在 +10.01% 的历史涨停日，板块 clist 也缺当日新入榜个股），
+ *   拿它当首位会把旧快照写进当日存档。首位改 push2delay，其余仍作回退。 */
+const EM_HOSTS = ['push2delay.eastmoney.com', 'push2.eastmoney.com', 'push2his.eastmoney.com']
+const EM_METHODS = ['https', 'fetch']
+var EM_CHAN = { m: 'https', h: 'push2delay.eastmoney.com' }
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
-function routeOf(url) {
-  for (const r of ROUTE) if (r.re.test(url)) return r
-  return ROUTE_DEFAULT
-}
-function hostSwap(url, host) {
-  return String(url).replace(/\/\/(?:[0-9]+\.)?push2(?:test|delay|his|ex)?\.eastmoney\.com\//, '//' + host + '/')
-}
-
-/* 响应完整性校验：东财对"打到不给力的域名"常常回 **200 + 残缺数据**，只看 statusCode
- * 会把脏数据当成功写进存档（这是最伤的一类 bug：跑绿了，数据是错的）。
- * 按端点各自定死最低要求：不满足就抛错 → 走重试/失败，绝不静默落盘。 */
-function emValidate(kind, j, url) {
-  if (!j || typeof j !== 'object') throw new Error('响应非对象')
-  const d = j.data
-  if (kind === 'clist') {
-    const diff = d && d.diff
-    if (!diff) throw new Error('clist 无 diff')
-    const n = Array.isArray(diff) ? diff.length : Object.keys(diff).length
-    if (n <= 0) throw new Error('clist diff 为空')
-    return j
-  }
-  if (kind === 'daykline') {
-    const kl = d && d.klines
-    if (!Array.isArray(kl)) throw new Error('daykline 无 klines')
-    /* lmt=35 的请求至少应有 20 根；只回 1 根 = 打到了"只给当日"的延时域名 */
-    const m = /[?&]lmt=(\d+)/.exec(url)
-    const lmt = m ? Number(m[1]) : 35
-    const need = Math.min(lmt, 20)
-    if (kl.length < need) throw new Error('daykline 被截断：只回 ' + kl.length + ' 根（应 ≥' + need + '）')
-    return j
-  }
-  return j
-}
+/* ★ emSwap 只替换「可互换」的行情域名（test/delay/his 上 clist·fflow·stock/get 均可互换）；
+   **push2ex 不动** —— 其 getTopicZTPool 专用路径在 push2test 上 404（2026-10-10 实测）。 */
+function emSwap(url, host) { return String(url).replace(/push2(?:test|delay|his)?\.eastmoney\.com/, host) }
 
 function httpsGetJson(url, ms) {
   return new Promise((resolve, reject) => {
@@ -176,8 +86,7 @@ function httpsGetJson(url, ms) {
     req.on('error', e => reject(new Error('请求失败: ' + (e && e.message ? e.message : e))))
   })
 }
-/* 非东财源（GitHub raw / jsDelivr）取 JSON：用 fetch 即可，与东财风控无关 */
-async function fetchJson(url, ms) {
+async function fetchGetJson(url, ms) {
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null
   const to = setTimeout(() => { try { ctl && ctl.abort() } catch (e) { } }, ms || 15000)
   try {
@@ -187,20 +96,25 @@ async function fetchJson(url, ms) {
   } finally { clearTimeout(to) }
 }
 
-/* 单次尝试：按端点路由取域名，命中即校验；失败换路由内的下一个域名（通常只有一个） */
+/* 单次「全通道」尝试：按记忆通道优先，把 6 种组合轮一遍，成功即记忆并退出 */
 async function emOnce(url, ms) {
-  const r = routeOf(url)
+  const methods = [EM_CHAN.m].concat(EM_METHODS.filter(x => x !== EM_CHAN.m))
+  const hosts = [EM_CHAN.h].concat(EM_HOSTS.filter(x => x !== EM_CHAN.h))
   let lastErr = null
-  for (const h of r.hosts) {
-    try {
-      const u = hostSwap(url, h)
-      return emValidate(r.kind, await httpsGetJson(u, ms), u)
-    } catch (e) { lastErr = e }
+  for (const m of methods) {
+    for (const h of hosts) {
+      try {
+        const u = emSwap(url, h)
+        const j = (m === 'https') ? await httpsGetJson(u, ms) : await fetchGetJson(u, ms)
+        EM_CHAN = { m: m, h: h }
+        return j
+      } catch (e) { lastErr = e }
+    }
   }
-  throw lastErr || new Error('东财接口不可用')
+  throw lastErr || new Error('东财全通道不可用')
 }
 
-/* 带指数退避的重试（每次内部按端点路由试域名，失败只重试同一端点） */
+/* 带指数退避的重试（2 次以上才有意义；每次内部已轮 6 通道） */
 async function getJSON(url, rounds) {
   const n = rounds === undefined ? 2 : rounds
   let lastErr = null
@@ -214,7 +128,7 @@ async function getJSON(url, rounds) {
   throw lastErr
 }
 
-/* daykline 单次（mon 回补用）：不做长退避，失败留给下一板块/次日，绝不把预算吃在等 */
+/* daykline 单次（mon 回补用）：只走记忆通道 + 一次退避，绝不吃掉长等待 */
 async function getJSONFast(url) {
   try { return await emOnce(url, 12000) } catch (e) {
     if (outOfBudget()) throw e
@@ -426,10 +340,9 @@ function boardStateFromMembers(members, srows, names) {
 }
 
 /* 组装 stk 段：{ d, m, s, nb, ns, nbs }（网络部分；两个 join 都走上面的纯函数）
- *   m = 每板块主力净流入前 5 个股；s = 每板块状态（涨跌家数 / 领涨股），供页面补扩散度与★核心。
- * members 可外部传入（复用同一次成分表，省 55 次请求）。 */
-async function buildBoardTopStocks(candDates, names, members) {
-  if (!members) members = await fetchBoardMembers()
+ *   m = 每板块主力净流入前 5 个股；s = 每板块状态（涨跌家数 / 领涨股），供页面补扩散度与★核心。 */
+async function buildBoardTopStocks(candDates, names) {
+  const members = await fetchBoardMembers()
   if (!Object.keys(members).length) throw new Error('板块成分为空（datacenter-web 无返回）')
   let sf = null
   for (const dt of candDates) {
@@ -445,143 +358,6 @@ async function buildBoardTopStocks(candDates, names, members) {
   return { d: sf.d, m: r.m, s: st.s, nb: r.nb, ns: r.ns, nbs: st.nb }
 }
 
-/* ================= 历史日板块榜：由 datacenter-web 重算（★ 2026-12-07 新增）=================
- * 解决什么：getJSON 里那条「换域名」的路走不通（push2his daykline 实测只剩 4% 成功率），
- *   而 days 里 12-01~12-04 残缺、11-09~11-20 直接缺失 → 当月累计只能由残缺的 days 求和，
- *   **数值是错的**。历史日的板块榜只有一条可靠来源：另一套风控域 datacenter-web。
- *
- * 口径（已实测验证，不是假设）：板块主力净流入 = Σ(板块成分股当日 PRIME_INFLOW)
- *   本机实测 2026-12-07（_verify_board_sum.js）：
- *     行业 200 个板块中 87.5% 误差 <2%、97.5% <10%；概念 162 个中 93.8% <2%、98.1% <10%
- *     （残差来自成分调整/停牌/新股，量级 0.1%~1.5%，与 f62 同口径）
- *
- * 代价：每个交易日 11 页 × 500 只（实测 ~20s），比 362 次 daykline 便宜两个数量级。
- * ⚠️ 涨跌幅 f3 在 datacenter 的板块维度**取不到**，写 0 并在日档上标 src='dc'；
- *   页面目前只消费 [1]（主力净额），不消费 [2]。若将来要用涨跌幅**必须重新取**，
- *   不许把这个 0 当真实涨跌幅使用。 */
-function boardFlowsFromRows(members, srows, names, uni) {
-  const ind = {}, con = {}
-  let nb = 0
-  /* uni = 收录范围（历史档里出现过的 BK 全集）。必须限定：
-   * names 里有 1039 个板块（margin-sector 全量翻页写进来的），而日档一直是 clist 的
-   * 200 行业 + 165 概念。不限定就会把重算日写成 1039 条 —— 与其它日子不同口径，
-   * 体积也会暴涨 3 倍。 */
-  const pool = uni ? Object.keys(uni).filter(k => names[k]) : Object.keys(names)
-  for (const bk of pool) {
-    const cs = members[bk]
-    if (!cs || !cs.length) continue
-    let sum = 0, hit = 0
-    for (const c of cs) { const v = srows[c]; if (v) { sum += v[1]; hit++ } }
-    if (!hit) continue
-    const row = [String(names[bk][0] || bk), sum, 0]
-    if (names[bk][1] === 3) con[bk] = row
-    else ind[bk] = row
-    nb++
-  }
-  return { ind: ind, con: con, nb: nb }
-}
-
-/* 取某个交易日的「全市场个股主力」并聚合成板块榜；无该日数据 → null */
-async function rebuildDay(dateStr, names, members, uni) {
-  const sf = await fetchStockFlow(dateStr)
-  if (!sf) return null
-  const agg = boardFlowsFromRows(members, sf.rows, names, uni)
-  return { d: sf.d, ind: agg.ind, con: agg.con, nb: agg.nb }
-}
-
-
-/* 本机验证模式（node flow-daily.js --dcheck [--backfill]）：
- * datacenter-web 在本机不被封，所以「历史日重算 + mon 求和」这条新链路可以在本机跑**真数据**验证，
- * 完全不依赖 push2、不依赖 Actions。结果写 flow-history.preview.json，不碰主档。 */
-async function dCheck() {
-  const bj = bjToday()
-  const g = await TD.gate()
-  const qDay = g.qDate ? (g.qDate.slice(0, 4) + '-' + g.qDate.slice(4, 6) + '-' + g.qDate.slice(6, 8)) : null
-  const t = (qDay && g.lastCal && qDay > g.lastCal) ? qDay : (g.lastCal || qDay || bj)
-  const monthPrefix = t.slice(0, 7)
-  console.log('[dcheck] 数据日 ' + t + '，月 ' + monthPrefix + '，交易日历 ' + g.dates.length + ' 天')
-  const hist = JSON.parse(fs.readFileSync(HIST_PATH, 'utf8'))
-  if (!hist.days) throw new Error('存档无 days')
-  const MEMBERS = await fetchBoardMembers()
-  if (!MEMBERS || !Object.keys(MEMBERS).length) throw new Error('板块成分为空')
-  const r = await repairDaysAndMon(hist, t, g.dates, MEMBERS, monthPrefix)
-  hist.updated = hist.updated || t
-  const out = 'flow-history.preview.json'
-  fs.writeFileSync(out, JSON.stringify(hist))
-  console.log('[dcheck] 修复 ' + r.repaired + ' 天 → 写出 ' + out + '（' +
-    Math.round(fs.statSync(out).size / 1024) + 'KB，days ' + hist.days.length + ' 天）')
-  console.log('[dcheck] days：' + hist.days.map(function (x) {
-    return x.d + ':' + (Object.keys(x.ind || {}).length + Object.keys(x.con || {}).length) + (x.src ? '*' : '')
-  }).join(' '))
-  console.log('[dcheck] mon 纳入天数中位 = ' + (function () {
-    const v = Object.keys(hist.mon.ind).map(function (b) { return hist.mon.ind[b][2] })
-      .concat(Object.keys(hist.mon.con).map(function (b) { return hist.mon.con[b][2] })).sort(function (a, b) { return a - b })
-    return v.length ? v[v.length >> 1] : 0
-  })() + '（当月交易日 ' + hist.mon.nTrade + '）')
-}
-
-/* ================= 当月缺口「小步可续」补齐（★ 2026-12-07 新增）=================
- * 为什么不再一次性补完：实测（probe-em-hosts / probe-em-v2）
- *   · daykline 只有 push2his 一个可用域名，换域名=换错误（push2delay 只回 1 根）
- *   · 强制 IPv4 → 20/20 全失败；保持默认（IPv6 优先）→ 20/20 全成功
- *     ⇒ 不能用 family:4，也不要动 agent/连接池
- *   · 一次 run 里连续打约 25~30 个板块之后开始成片 socket hang up（单 IP 配额）
- * ⇒ 结论：单次 run 只能吃 ~25 个请求。所以改成**每 run 有上限、多轮收敛**：
- *   每次最多补 TOPUP_MAX 个板块，写进 days（只补当月缺失日），mon 随后由 days 求和。
- *   失败的板块下一轮继续；补满就自然零请求。既不烧预算，也不撞配额。 */
-const TOPUP_MAX = BACKFILL ? 400 : 150
-/* 连续失败这么多次 = 本轮配额已耗尽，立刻收手（继续打只会白费时间，也更容易被记住） */
-const TOPUP_FAIL_STREAK = 8
-
-async function topUpDays(hist, monthPrefix, tradeDates, todayStr) {
-  const monthTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0)
-  if (!monthTrade.length) { console.log('当月交易日历为空 → 跳过回补'); return 0 }
-  const need = []
-  for (const bk of Object.keys(hist.names).sort()) {
-    const have = {}
-    for (const x of seqFromDays(hist.days, hist.names[bk][1], bk)) have[x.d] = 1
-    if (monthTrade.every(d => have[d])) continue
-    need.push(bk)
-  }
-  if (!need.length) { console.log('当月缺口：0 个板块（已全）'); return 0 }
-  const batch = need.slice(0, TOPUP_MAX)
-  console.log('当月缺口：' + need.length + ' 个板块（本轮补 ' + batch.length + '，上限 ' + TOPUP_MAX + '）')
-  let ok = 0, added = 0, fail = 0, streak = 0
-  for (const bk of batch) {
-    if (leftMs() < 60000) { console.log('⚠️ 预算不足，剩余 ' + (need.length - ok - fail) + ' 个下一轮'); break }
-    if (streak >= TOPUP_FAIL_STREAK) {
-      console.log('⚠️ 连续失败 ' + streak + ' 次（配额已耗尽）→ 本轮收手，剩余 ' +
-        (need.length - ok - fail) + ' 个下一轮')
-      break
-    }
-    try {
-      const url = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=35&klt=101&secid=90.' + bk +
-        '&fields1=f1,f2,f3,f7&fields2=f51,f52'
-      const j = await getJSONFast(url)
-      const kl = (j && j.data && j.data.klines) || []
-      const have = {}
-      for (const x of seqFromDays(hist.days, hist.names[bk][1], bk)) have[x.d] = 1
-      for (const line of kl) {
-        const q = String(line).split(',')
-        if (q.length < 2 || q[0].indexOf(monthPrefix) !== 0 || have[q[0]]) continue
-        if (todayStr && q[0] === todayStr) continue   /* 当日归 clist，避免两个口径混进同一天 */
-        const f = Math.round((parseFloat(q[1]) || 0) / 1e4)
-        let slot = hist.days.find(x => x.d === q[0])
-        if (!slot) { slot = { d: q[0], ind: {}, con: {} }; hist.days.push(slot); hist.days.sort((a, b) => a.d < b.d ? -1 : 1) }
-        const g = hist.names[bk][1] === 3 ? slot.con : slot.ind
-        if (!g[bk]) { g[bk] = [String(hist.names[bk][0] || bk), f, 0]; added++; slot.src = slot.src || 'dk' }
-      }
-      ok++; streak = 0
-    } catch (e) {
-      fail++; streak++
-      if (fail <= 3) console.log('  ✖ ' + bk + ' daykline 失败：' + e.message)
-    }
-    await wait(MON_GAP_MS)
-  }
-  console.log('当月回补：成功 ' + ok + ' / 失败 ' + fail + '，补入 ' + added + ' 个板块日')
-  return added
-}
-
 /* 自检模式（node flow-daily.js --stkcheck）：下载云端现有存档取 names，只跑 stk 段并打印，
  * 写/不写由 --dry 决定。用途 = 在不碰 push2（本机被封）的前提下验证这段链路。 */
 async function stkCheck() {
@@ -591,7 +367,7 @@ async function stkCheck() {
   ]
   let hist = null
   for (const u of urls) {
-    try { hist = await fetchJson(u, 20000); if (hist && hist.days) break } catch (e) { hist = null }
+    try { hist = await fetchGetJson(u, 20000); if (hist && hist.days) break } catch (e) { hist = null }
   }
   if (!hist || !hist.names) throw new Error('云端存档取不到，无法 stk 自检')
   const t = bjToday()
@@ -619,18 +395,12 @@ async function stkCheck() {
   console.log('已写 flow-history.json（含 stk 段）')
 }
 
-/* type: 2=行业板块 3=概念板块
- * 返回 { boards: {bk:[名称,f62万元,chgBp]}, total: 接口给出的板块总数, sides: 成功侧数(0~2), expect: 本脚本口径下的应有条数 }
+/* type: 2=行业板块 3=概念板块；返回 { bk: [名称, f62万元, chgBp] }
  * ⚠️ 2026-10-09 重写：
  *   · 旧结论「必须走 push2delay」已作废 —— 三个域名共享风控，谁都会被掐；
  *   · 两侧（流入 po=1 / 流出 po=0）**独立容错**：只做成一侧也接受，
  *     否则一个 502 就让当日**整档**丢失（这正是 10-08/10-09 存档停在 09-30 的原因）；
- *   · 两侧都失败才抛错（真故障，需要暴露出来）。
- * ★ 2026-12-07：返回值补 total / sides / expect —— 让「这次到底取全了没有」有客观依据。
- *   旧实现只返回 boards，残缺与完整在数据里长得一样，于是 11-02~11-05（行业仅 1 条）、
- *   12-01（概念仅 13 条）、12-04（行业 100/概念 97）这些残缺档照样被当成"当日已存档"，
- *   当天再也不会补。expect = min(total, pz*2)：pz 每条侧最多回 pz 条（接口硬上限 100），
- *   两侧合起来最多 pz*2 条 —— 这是脚本口径下的满分，不需要人去拍阈值。 */
+ *   · 两侧都失败才抛错（真故障，需要暴露出来）。 */
 async function fetchBoards(type, pz, allPages) {
   const mk = function (po, pn) {
     return 'https://push2delay.eastmoney.com/api/qt/clist/get?pn=' + (pn || 1) + '&pz=' + pz +
@@ -639,11 +409,9 @@ async function fetchBoards(type, pz, allPages) {
   }
   const d1 = [], d0 = []
   let e1 = null, e0 = null
-  let total = 0
   try {
     const j1 = await getJSON(mk(1, 1), 3)
     ;((j1 && j1.data && j1.data.diff) || []).forEach(x => d1.push(x))
-    if (j1 && j1.data && Number(j1.data.total) > 0) total = Number(j1.data.total)
     /* ★ 2026-10-13：新增 allPages —— 接口 pz 硬上限 100，默认只取 pn=1 两侧 ⇒ 板块名只覆盖约 1/3
      * （东财实际 行业≈496 / 概念≈506），会让「板块两融占比」榜出现大批无名板块（BKxxxx）。
      * allPages=true 时按 total 翻页取满（≤20 页），仅 margin-sector 使用；flow-daily 默认 false 不受影响。 */
@@ -681,16 +449,32 @@ async function fetchBoards(type, pz, allPages) {
       Math.round((Number(d.f3) || 0) * 100)
     ]
   }
-  /* sides：流入/流出两侧各算一次成功（allPages 模式只有流入侧） */
-  let sides = 0
-  if (!e1) sides++
-  if (!allPages && !e0) sides++
-  return {
-    boards: out,
-    total: total,
-    sides: sides,
-    expect: allPages ? Math.max(total, Object.keys(out).length) : Math.min(total || pz * 2, pz * 2)
+  return out
+}
+
+/* 单板块 daykline(35 天) → 当月累计(元→万元取整) + 月内连续天数(±) */
+async function fetchMonth(bk, monthPrefix) {
+  const url = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=35&klt=101&secid=90.' + bk +
+    '&fields1=f1,f2,f3,f7&fields2=f51,f52'
+  const j = await getJSONFast(url)
+  const kl = (j && j.data && j.data.klines) || []
+  let cum = 0, has = false, streak = 0
+  for (const line of kl) {
+    const p = String(line).split(',')
+    if (p.length < 2 || p[0].indexOf(monthPrefix) !== 0) continue
+    const f = parseFloat(p[1])
+    if (isFinite(f)) { cum += f; has = true }
   }
+  for (let i = kl.length - 1; i >= 0; i--) {
+    const p = String(kl[i]).split(',')
+    if (p.length < 2 || p[0].indexOf(monthPrefix) !== 0) break
+    const f = parseFloat(p[1])
+    if (!isFinite(f)) break
+    if (streak === 0) { if (f > 0) streak = 1; else if (f < 0) streak = -1; else break }
+    else if (streak > 0) { if (f > 0) streak++; else break }
+    else { if (f < 0) streak--; else break }
+  }
+  return has ? [Math.round(cum / 1e4), streak] : null
 }
 
 /* 交易日判定统一走 trade-day.js（单一真源）：日历（日线最新交易日）+ 实时行情时间戳
@@ -749,98 +533,73 @@ function seqFromDays(days, type, bk) {
   return seq
 }
 
-/* 历史日自愈回补 + 当月累计（可从 main 调用，也可 --dcheck 单独跑，便于本机验证）
- * hist 原地修改；返回 { repaired, targets }。 */
-async function repairDaysAndMon(hist, t, tradeDates, MEMBERS, monthPrefix) {
-  /* ---- 当日兜底/自检：由 datacenter-web 求和重算当日板块榜 ----
-   * 用途有两个，都是实打实的：
-   *   ① failover：push2delay 的 clist 挂掉时，当日档不至于整天空缺；
-   *   ② 自检：--backfill 时强制重算一遍，与 clist 官方值比对（口径漂移能被看见）。
-   * ⚠️ 不能拿它补历史日：RPT_DMSK_TS_STOCKNEW 实测**只有当日**数据
-   *   （2026-12-04/12-03/12-02/12-01/11-27 一律 result=null，本机 _probe_dc_dates.js 实测），
-   *   历史缺口只能走 daykline（见 topUpDays）。这一点必须写清楚，免得后人以为"换域就万能"。 */
-  let repaired = 0
-  let dcInfo = null
-  if (MEMBERS) {
-    const e = hist.days.find(x => x.d === t)
-    const nI = e ? Object.keys(e.ind || {}).length : 0
-    const nC = e ? Object.keys(e.con || {}).length : 0
-    const wantI = Number(e && e.t && e.t.ind) || 0
-    const wantC = Number(e && e.t && e.t.con) || 0
-    const short = !e || (wantI ? nI < wantI * 0.95 : nI === 0) || (wantC ? nC < wantC * 0.95 : nC === 0)
-    if (short || BACKFILL) {
+/* mon = 当月累计 + 月内连续天数 + 纳入交易日数。
+ * 增量架构不变（covered 的板块零请求）；区别是**请求到的 daykline 会直接被采用**，
+ * 不再依赖 days 是否被补齐 ⇒ 断档月的数值立刻正确，回补只跑完一半也有意义（跑完的板块是对的）。
+ * ★ push2his 对 Actions IP 高频限流（2026-09-30 首跑 61/200 成功、30% 成功率实测），
+ *   所以：当天补不齐没关系，失败的板块次日重试，随每日 cron 逐日补齐；
+ *   全部交易日已覆盖的板块零请求，稳态每天只发 4 个 clist。 */
+async function buildMonthIncremental(names, type, monthPrefix, days, tradeDates, todayStr) {
+  const mon = {}
+  const monthTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0)
+  const lastTradeDay = monthTrade.length ? monthTrade[monthTrade.length - 1] : todayStr
+  let need = 0, ok = 0, direct = 0
+  const t0 = Date.now()
+  /* 回补预算 = min(全局剩余 − 90s 预留给写盘, 11 分钟)。
+   * ★ 2026-10-10 由 8 分钟提到 11 分钟：589 个板块 × 400ms 间隔本身就是 3.9 分钟纯等待，
+   *   加上单请求耗时，8 分钟不够跑完一整轮 ⇒ 断档月永远补不齐（用户看到连续天数塌成 ±1）。
+   *   daykline 走 push2his，与 clist 是同一风控域但不同端点，400ms 仍属保守。 */
+  const MON_BUDGET_MS = Math.max(0, Math.min(11 * 60 * 1000, leftMs() - 90000))
+  for (const bk of Object.keys(names)) {
+    /* ★ 2026-10-10：只处理属于本 type 的板块。
+     * names[bk] = [名称, 2|3]（2=行业 3=概念），两趟回补各扫 524 个名字。
+     * 不加这个闸门时，概念趟会为 268 个行业板块发 daykline（seqD 恒空 → covered 恒 false），
+     * 每个板块被请求两次 ⇒ 1048 个请求 ≈ 7 分钟，正是「一轮跑不完、断档月永远补不齐」的原因之一。 */
+    if (names[bk] && names[bk][1] && names[bk][1] !== type) continue
+    const seqD = seqFromDays(days, type, bk)
+    const have = {}
+    for (const x of seqD) have[x.d] = 1
+    /* 增量判定：当月全部「已过交易日」都在日档里 → 零请求（对齐交易日历，不用自然日） */
+    const covered = monthTrade.length
+      ? monthTrade.every(d => have[d])
+      : seqD.length > 0
+    let best = monthFromSeq(seqD, monthPrefix)
+    if (!covered) {
+      need++
+      if (Date.now() - t0 > MON_BUDGET_MS) { if (best) mon[bk] = best; continue }  /* 预算到点：用已有的，剩余次日再补 */
       try {
-        const rb = await rebuildDay(t, hist.names, MEMBERS, null)
-        if (!rb || !rb.nb) {
-          console.log('⚠️ datacenter 当日无数据（' + t + '）→ 依赖 clist 结果')
-        } else {
-          let slot = hist.days.find(x => x.d === rb.d)
-          const isNew = !slot
-          if (!slot) { slot = { d: rb.d, ind: {}, con: {} }; hist.days.push(slot) }
-          const preI = Object.keys(slot.ind || {}).length, preC = Object.keys(slot.con || {}).length
-          /* 交叉自检：同一 BK 上 clist 与 datacenter 求和相差多少（口径漂移的早期预警） */
-          let cmp = 0, devSum = 0
-          for (const bk of Object.keys(rb.ind)) {
-            const a2 = slot.ind && slot.ind[bk], b2 = rb.ind[bk]
-            if (!a2 || !b2) continue
-            const d = Math.abs(b2[1] - a2[1])
-            if (Math.abs(a2[1]) > 50000) { cmp++; if (d / Math.abs(a2[1]) < 0.05) devSum++ }
-          }
-          if (cmp >= 20) {
-            console.log('口径自检：' + cmp + ' 个行业板块与 clist 对比，' + devSum + ' 个误差 <5%（' +
-              (devSum * 100 / cmp).toFixed(0) + '%）')
-          }
-          if (isNew || BACKFILL) {
-            slot.ind = mergeBoards(slot.ind, rb.ind)
-            slot.con = mergeBoards(slot.con, rb.con)
-            slot.t = {
-              ind: Math.max(Number(slot.t && slot.t.ind) || 0, Object.keys(slot.ind).length),
-              con: Math.max(Number(slot.t && slot.t.con) || 0, Object.keys(slot.con).length)
-            }
-            slot.s = slot.s && slot.s.ind ? slot.s : { ind: 2, con: 2 }
-            slot.src = slot.src || 'dc'
-            repaired++
-            console.log('当日由 datacenter 重算补充：行业 ' + Object.keys(rb.ind).length +
-              '（原 ' + preI + '）+ 概念 ' + Object.keys(rb.con).length + '（原 ' + preC + '）')
-          }
-          dcInfo = { ind: Object.keys(rb.ind).length, con: Object.keys(rb.con).length }
+        const url = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=35&klt=101&secid=90.' + bk +
+          '&fields1=f1,f2,f3,f7&fields2=f51,f52'
+        const j = await getJSONFast(url)
+        const kl = (j && j.data && j.data.klines) || []
+        /* ① 直接用 daykline 的当月序列算 cum/streak（不依赖 days 是否补齐）——本段的核心修复 */
+        const fromK = monthFromSeq(seqFromKlines(kl), monthPrefix)
+        if (fromK && (!best || fromK[2] > best[2])) { best = fromK; direct++ }
+        /* ② 顺带把日档缺的日期写回 days（保持 days 语义完整，供其它功能/交叉核对用） */
+        let added = 0
+        for (const line of kl) {
+          const p = String(line).split(',')
+          if (p.length < 2 || p[0].indexOf(monthPrefix) !== 0) continue
+          if (have[p[0]]) continue
+          const f = Math.round((parseFloat(p[1]) || 0) / 1e4)
+          let slot = days.find(x => x.d === p[0])
+          if (!slot) { slot = { d: p[0], ind: {}, con: {} }; days.push(slot); days.sort((a, b) => a.d < b.d ? -1 : 1) }
+          const g = type === 2 ? slot.ind : slot.con
+          if (!g[bk]) { g[bk] = [String(names[bk] && names[bk][0] || bk), f, 0]; added++ }
         }
-      } catch (err) {
-        console.log('⚠️ 当日 datacenter 重算失败：' + err.message)
-      }
+        ok++
+        if (added) console.log('  · ' + bk + ' 回补 ' + added + ' 个缺失交易日')
+      } catch (e) { /* 失败次日重试 */ }
+      await new Promise(r => setTimeout(r, MON_GAP_MS))
     }
+    if (best) mon[bk] = best
   }
-
-  /* ---- 当月缺口：小步可续回补（每天多次 run 逐步收敛，见 TOPUP_MAX 注释）---- */
-  let topped = 0
-  if (!NOMON) {
-    try { topped = await topUpDays(hist, monthPrefix, tradeDates, t) } catch (e) { console.log('⚠️ 缺口回补异常：' + e.message) }
-  }
-
-  /* 月度累计：**只由 days 求和**（★ 2026-12-07 改）。
-   * 旧实现靠 362 次 daykline"直接采信"算 mon：实测成功率 4%，白烧 8~11 分钟预算，
-   * 还要处理"只有 1 根"的脏数据。现在 days 是唯一真源，mon 变成纯函数：
-   * 无网络、无预算、可复现，且与页面展示的 days 天然一致（不会出现"页面3天、月累计5天"）。 */
-  if (!NOMON) {
-    const buildMon = function (type) {
-      const out = {}
-      for (const bk of Object.keys(hist.names)) {
-        if (hist.names[bk][1] && hist.names[bk][1] !== type) continue
-        const v = monthFromSeq(seqFromDays(hist.days, type, bk), monthPrefix)
-        if (v) out[bk] = v
-      }
-      return out
-    }
-    hist.mon = { ind: buildMon(2), con: buildMon(3), month: monthPrefix }
-    hist.mon.nTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0).length
-    const cov = Object.keys(hist.mon.ind).map(b => hist.mon.ind[b][2])
-      .concat(Object.keys(hist.mon.con).map(b => hist.mon.con[b][2])).sort((a, b) => a - b)
-    const med = cov.length ? cov[cov.length >> 1] : 0
-    console.log('mon(' + monthPrefix + ')：行业 ' + Object.keys(hist.mon.ind).length +
-      ' / 概念 ' + Object.keys(hist.mon.con).length + ' 条，当月交易日 ' + hist.mon.nTrade +
-      ' 天，纳入天数中位 ' + med + (med < hist.mon.nTrade ? '（不完整，继续随轮次回补）' : '（已全）'))
-  }
-  return { repaired: repaired, topped: topped, dc: dcInfo }
+  const cov = Object.keys(mon).map(k => mon[k][2]).sort((a, b) => a - b)
+  const med = cov.length ? cov[cov.length >> 1] : 0
+  console.log('mon(' + (type === 2 ? 'ind' : 'con') + '): 回补 ' + need + ' 板块（成功 ' + ok +
+    '，其中直接采信 daykline ' + direct + '），mon 条目 ' + Object.keys(mon).length +
+    '，当月交易日 ' + monthTrade.length + ' 天（最新 ' + lastTradeDay + '），纳入天数中位 ' + med)
+  return mon
 }
 
 async function main() {
@@ -863,20 +622,29 @@ async function main() {
     return
   }
   if (tradingOK === null) console.log('⚠️ 交易日历与行情时间戳都取不到（' + TD.describe(g) + '），按原有流程继续')
+  /* ★2026-12-08 收盘闸门：本脚本现在会被 nt-hourly-sync.yml 每小时调一次，
+   *   盘中跑会把半场数据写成「当日收盘增量」（实测 12-08 10:29 那次 schedule 就是这样，
+   *   导致页面「当月累计」既缺天又偏小）。规则：
+   *     · dataDay 就是北京今天 且 北京 < 15:05 → 跳过（盘中/早盘）
+   *     · dataDay 是昨天或更早（调度延迟跨日）→ 照常补算，那是正确的补数
+   *   强制盘中算：FLOW_FORCE=1 */
+  const nowBJ = new Date(Date.now() + 8 * 3600 * 1000)
+  const bjHM = nowBJ.getUTCHours() * 60 + nowBJ.getUTCMinutes()
+  const bjDay = nowBJ.toISOString().slice(0, 10)
+  if (process.env.FLOW_FORCE !== '1' && dataDay === bjDay && bjHM < 15 * 60 + 5) {
+    console.log('当日尚未收盘（北京 ' + nowBJ.toISOString().slice(11, 16) + '，数据日 ' + dataDay + '）→ 跳过，不写盘')
+    return
+  }
   const t = dataDay
   const monthPrefix = t.slice(0, 7)
   console.log('数据日 ' + t + '（北京自然日 ' + bj + '，行情戳 ' + (g.qDate || '?') + '，日历最新 ' + (g.lastCal || '?') + '）')
   /* 行业/概念独立容错：一侧全挂也保留另一侧，避免「一次 502 → 当日整档丢失」。
    * 两侧全挂才抛错（这是真故障，必须让 workflow 报红以便发现）。 */
   let ind = {}, con = {}, eInd = null, eCon = null
-  let indR = null, conR = null
-  try { indR = await fetchBoards(2, 100); ind = indR.boards } catch (e) { eInd = e }
-  try { conR = await fetchBoards(3, 80); con = conR.boards } catch (e) { eCon = e }
+  try { ind = await fetchBoards(2, 100) } catch (e) { eInd = e }
+  try { con = await fetchBoards(3, 80) } catch (e) { eCon = e }
   const nInd = Object.keys(ind).length
   const nCon = Object.keys(con).length
-  /* 本脚本口径下的"满分条数"：min(接口 total, pz*2)。两侧中有一侧失败也算残缺。 */
-  const expInd = indR ? indR.expect : 0
-  const expCon = conR ? conR.expect : 0
   if (!nInd && !nCon) {
     throw new Error('行业+概念两侧均取不到数据' +
       (eInd ? ' | 行业:' + eInd.message : '') + (eCon ? ' | 概念:' + eCon.message : ''))
@@ -897,59 +665,25 @@ async function main() {
     } catch (e) { console.log('⚠️ 旧存档解析失败，重建：' + e.message) }
   }
 
-  /* names 只增不改（板块名基本不变），days 里当天**按 BK 合并**（见下）
-   * ★ 2026-12-07：原来这里写的是 hist.days[idx] = todayEntry（整体替换）。
-   *   闸门现在会在当日存档残缺时当天继续补跑（最多 3 次），若后一轮整体替换，
-   *   某轮少取一截就会把前面已取到的板块覆盖丢失 —— 越补越差。
-   *   合并口径：同一 BK 用新值（同一交易日的快照，新值更新），旧有新无的保留。
-   *   多轮只增不减，单调趋向完整。 */
+  /* names 只增不改（板块名基本不变），days 里当天覆盖（幂等） */
   for (const bk of Object.keys(ind)) hist.names[bk] = [ind[bk][0], 2]
   for (const bk of Object.keys(con)) if (!hist.names[bk]) hist.names[bk] = [con[bk][0], 3]
+  const todayEntry = { d: t, ind: ind, con: con }
   const idx = hist.days.findIndex(x => x.d === t)
-  const prevEntry = idx >= 0 ? hist.days[idx] : null
-  const mInd = mergeBoards(prevEntry && prevEntry.ind, ind)
-  const mCon = mergeBoards(prevEntry && prevEntry.con, con)
-  const prevT = (prevEntry && prevEntry.t) || {}
-  const prevS = (prevEntry && prevEntry.s) || {}
-  const todayEntry = {
-    d: t,
-    ind: mInd,
-    con: mCon,
-    /* t = 该交易日接口给出的应有条数（自证基准，闸门据此判"残缺"）
-       s = 各类型成功侧数（2 = 流入/流出两侧都成；s<2 也算残缺） */
-    t: {
-      ind: Math.max(Number(prevT.ind) || 0, expInd),
-      con: Math.max(Number(prevT.con) || 0, expCon)
-    },
-    s: {
-      ind: Math.max(Number(prevS.ind) || 0, indR ? indR.sides : 0),
-      con: Math.max(Number(prevS.con) || 0, conR ? conR.sides : 0)
-    }
-  }
-  const addedInd = Object.keys(mInd).length - (prevEntry && prevEntry.ind ? Object.keys(prevEntry.ind).length : 0)
-  const addedCon = Object.keys(mCon).length - (prevEntry && prevEntry.con ? Object.keys(prevEntry.con).length : 0)
-  if (prevEntry) console.log('当日已有记录 → 合并（行业 ' + addedInd + '，概念 ' + addedCon + ' 条为本次新增）')
   if (idx >= 0) hist.days[idx] = todayEntry
   else hist.days.push(todayEntry)
   if (hist.days.length > KEEP) hist.days = hist.days.slice(-KEEP)
 
-  /* ---- 板块成分表：只取一次，stk 段与「历史日重算」共用（省 55 个请求）---- */
-  let MEMBERS = null
-  try {
-    MEMBERS = await fetchBoardMembers()
-    if (!MEMBERS || !Object.keys(MEMBERS).length) MEMBERS = null
-  } catch (e) { console.log('⚠️ 板块成分取不到（stk/历史回补将跳过）：' + e.message) }
-
   /* ---- 板块 → 当日主力净流入前 5 个股（★ 2026-10-10 新增，见文件上半部说明）----
-   * 放在历史回补与 mon **之前**：本段 ~50s 确定性完成，其余是"部分完成也有价值"；
-   * 顺序反过来会让回补把预算吃光、stk 当天落空。
+   * 放在 mon 回补**之前**：本段 ~50s 确定性完成，mon 是增量回补（部分完成也有价值）；
+   * 顺序反过来会让 mon 把预算吃光、stk 当天落空。
    * 失败只降级（保留上次存档），绝不阻断日档写出。 */
   if (!NOSTK) {
     try {
       const cands = [t]
       if (tradeDates && tradeDates.length) cands.push(tradeDates[tradeDates.length - 1])
       console.log('开始抓「板块→前5个股」（datacenter-web，' + cands.filter(Boolean).join(' / ') + '）…')
-      const stk = await buildBoardTopStocks(cands, hist.names, MEMBERS)
+      const stk = await buildBoardTopStocks(cands, hist.names)
       if (stk && stk.nb) {
         hist.stk = stk
         console.log('stk: ' + stk.nb + ' 板块 × 前 ' + STK_TOP_N + '（' + stk.ns + ' 行）+ 板块状态 ' +
@@ -965,76 +699,55 @@ async function main() {
     }
   }
 
-  const fix = await repairDaysAndMon(hist, t, tradeDates, MEMBERS, monthPrefix)
+  /* 月度累计（增量回补）：概念优先（用户关注度较高），行业随后；8 分钟预算线防超时。
+   * ⚠️ mon 必须容错：mon 被限流卡死时不能 cancel 掉整个 run（否则当日 days 增量
+   *    也丢——commit 在 mon 之后）。mon 失败 → 本日 mon 空缺，页面端浏览器
+   *    daykline 兜底，次日 cron 重试。 */
+  if (!NOMON) {
+    try {
+      console.log('开始月度累计增量回补（' + monthPrefix + '）…')
+      hist.mon = { ind: {}, con: {}, month: monthPrefix }
+      hist.mon.con = await buildMonthIncremental(hist.names, 3, monthPrefix, hist.days, tradeDates, t)
+      hist.mon.ind = await buildMonthIncremental(hist.names, 2, monthPrefix, hist.days, tradeDates, t)
+      /* ★ 当月「应有交易日数」：页面据此判断当月累计是否完整。
+       * 每板块的纳入天数在 mon[bk][2]（nCov）；nCov < nTrade 就说明这个板块的月累计不完整，
+       * 页面必须如实标注，不许再一律宣称「全月真值」。 */
+      hist.mon.nTrade = (tradeDates || []).filter(d => d.indexOf(monthPrefix) === 0).length
+    } catch (e) {
+      console.log('⚠️ mon 回补失败（不阻断日档保存，次日重试）：' + e.message)
+      delete hist.mon
+    }
+  }
 
   hist.updated = t
-  /* 体积硬守卫：算在 stk / mon 都写完之后，否则低估体积。
-   * 板块数暴涨（11-27 曾 318 行业 + 534 概念）时 KEEP=30 也可能顶到 1MB；
-   * 宁可少几天历史，也不能让主档越过 1MB —— 那样 GitHub contents API（单文件上限 1MB）
-   * 只回空壳，页面「权威源」整条失效，只剩 jsDelivr 单源。 */
-  const capped = capSize(hist, MAX_BYTES, 5)
-  const body = capped.body
-  if (capped.trimmed) console.log('⚠️ 体积守卫：为守住 ' + Math.round(MAX_BYTES / 1024) + 'KB 再裁掉 ' +
-    capped.trimmed + ' 天历史（现 ' + hist.days.length + ' 天，' + Math.round(capped.bytes / 1024) + 'KB）')
+  const body = JSON.stringify(hist)
   const nMon = hist.mon ? (Object.keys(hist.mon.ind).length + Object.keys(hist.mon.con).length) : 0
   const nStk = hist.stk && hist.stk.m ? Object.keys(hist.stk.m).length : 0
-  const mIndN = Object.keys(mInd).length, mConN = Object.keys(mCon).length
-  const summary = t + '  行业 ' + nInd + '→' + mIndN + '(应 ' + todayEntry.t.ind + ') + 概念 ' +
-    nCon + '→' + mConN + '(应 ' + todayEntry.t.con + ')  存档 ' + hist.days.length +
+  const summary = t + '  行业 ' + nInd + ' + 概念 ' + nCon + '  存档 ' + hist.days.length +
     ' 天  mon ' + nMon + '  stk ' + nStk + '板块@' + (hist.stk ? hist.stk.d : '—') +
     '  ' + Math.round(body.length / 1024) + 'KB'
-  /* 「这一档到底全不全」：达到接口自证的应有条数且两侧都成功才算完整。
-   * 闸门（flow-gate.js）读 flow-stamp.json 的 ok/attempts 决定当天还要不要再补。 */
-  const ok = boardsCovered(mIndN, todayEntry.t.ind, todayEntry.s.ind) &&
-             boardsCovered(mConN, todayEntry.t.con, todayEntry.s.con)
   if (DRY) {
-    console.log('[dry] ' + summary + '  ok=' + ok)
+    console.log('[dry] ' + summary)
     return
   }
   fs.writeFileSync(HIST_PATH, body)
   console.log('已写 flow-history.json：' + summary)
-  try {
-    let st = {}
-    try { st = JSON.parse(fs.readFileSync(STAMP_PATH, 'utf8')) } catch (e) { }
-    st = {
-      d: t,
-      attempts: (st && st.d === t && Number(st.attempts)) ? Number(st.attempts) : 0,
-      ok: ok,
-      nInd: mIndN, nCon: mConN,
-      expInd: todayEntry.t.ind, expCon: todayEntry.t.con,
-      sInd: todayEntry.s.ind, sCon: todayEntry.s.con,
-      at: new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' +08'
-    }
-    fs.writeFileSync(STAMP_PATH, JSON.stringify(st))
-    console.log('stamp: ok=' + ok + '（行业 ' + st.nInd + '/' + st.expInd + '·' + st.sInd + '侧，概念 ' +
-      st.nCon + '/' + st.expCon + '·' + st.sCon + '侧）')
-  } catch (e) {
-    console.log('⚠️ 写 flow-stamp.json 失败（不影响存档，闸门会按未达标多试几次）：' + e.message)
-  }
 }
 
 /* 作为脚本运行才执行 main；被 require 时只导出（供 _tests 调用真实实现，不复制逻辑） */
 if (require.main === module) {
-  const entry = process.argv.includes('--stkcheck') ? stkCheck
-    : (process.argv.includes('--dcheck') ? dCheck : main)
+  const entry = process.argv.includes('--stkcheck') ? stkCheck : main
   entry().catch(function (e) {
     console.error('flow-daily 失败: ' + (e && e.message ? e.message : e))
     process.exit(1)
   })
 } else {
   module.exports = {
-    mergeBoards: mergeBoards,
-    boardsCovered: boardsCovered,
-    capSize: capSize,
     topStocksForBoards: topStocksForBoards,
     boardStateFromMembers: boardStateFromMembers,
     monthFromSeq: monthFromSeq,
     seqFromKlines: seqFromKlines,
     seqFromDays: seqFromDays,
-    /* ★ 2026-12-07：端点→域名 路由与响应校验，导出以便单测（这是"静默脏数据"的唯一闸门） */
-    routeOf: routeOf,
-    hostSwap: hostSwap,
-    emValidate: emValidate,
     STK_TOP_N: STK_TOP_N,
     qstr: qstr,
     /* ★ 2026-10-10：板块成员 / 板块名 / datacenter-web 通道导出，供 margin-sector.js 复用（单一真源） */

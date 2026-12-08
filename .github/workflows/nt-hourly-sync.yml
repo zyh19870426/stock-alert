@@ -8,7 +8,10 @@ name: nt-hourly-sync
 #   三个宿主的 schedule 正常，但它们各自有重活（恐贪、股债、两融），不能按小时跑。
 #   于是拆出这个只有 4 个轻量步骤的 workflow：探测 → （需要时）构建 → 提交 → 清缓存。
 #
-# 时点：**全天整点、每小时一次（24 次/天）**，不做时段收敛。
+# 时点：**全天每小时一次（24 次/天），第 13 分钟触发**，不做时段收敛。
+#   ★2026-12-02 根因：原写法 cron '0 * * * 1-5' 用整点（0 分），GitHub 整点调度拥堵会丢弃任务 ——
+#   本 workflow 自建仓起 schedule 触发 0 次（仅 2 次手动）；同仓 fng 的 '5 8/14 * * 1-5'、
+#   leverage-history 的 '35 14/0 * * 1-5' 同期均正常触发。改到第 13 分钟避开整点。
 #   ★2026-12-02 踩过的坑：第一版只覆盖北京 18:00~08:00（UTC 10-23,0），但本仓 schedule
 #     实测整体晚 12.8~14.5 小时执行 ⇒ 那个"窗口"会被平移成北京 07:00~21:00，与披露时段
 #     只剩 1 小时重叠，等于白设。既然延迟量不可控且会变，就不赌窗口：全天每小时都探一次，
@@ -19,7 +22,7 @@ name: nt-hourly-sync
 
 on:
   schedule:
-    - cron: '0 * * * 1-5'
+    - cron: '13 * * * 1-5'
   workflow_dispatch:
 
 permissions:
@@ -32,7 +35,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35   # ★2026-12-08 加入 flow-daily（云端实测数分钟），25 分不够
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,10 +71,21 @@ jobs:
         run: |
           node build-espv1-signal.js || echo "::warning::ESP-V1 信号构建失败（不影响 nt-trend，但页面当天会缺云端兜底）"
 
+      # ★2026-12-08 新增：板块资金流日档也内联到这里。
+      #   原因：flow.yml 只有一条 cron（北京 16:10），实测 12 月 5 个交易日只跑成 3 次
+      #   （12-04 直接被丢弃、12-08 那次飘到盘中 10:29 跑了半场数据）⇒ 页面「当月累计」
+      #   只纳入 2/5 天、金额偏小、还挂着「东财实时暂不可用」。
+      #   脚本 flow-daily.js 自带两道闸门（非交易日 / 当日 15:05 前），且 days 幂等覆盖，
+      #   所以每小时跑只有收盘后第一次真算，其余秒退。
+      - name: Update flow archive（收盘后，脚本自带闸门）
+        continue-on-error: true
+        run: |
+          node flow-daily.js || echo "::warning::板块资金流存档构建失败（页面会退回旧档）"
+
       - name: Commit data
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json; do [ -f "$f" ] && git add "$f"; done
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then
             echo "数据无变化"
             exit 0
@@ -96,7 +110,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json; do
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
             echo "purged $f"
           done
