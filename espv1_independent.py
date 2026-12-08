@@ -834,9 +834,14 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
     led["positions"] = keep
 
     # ---- 3) 本次候选写入 pending（下一交易日买入）----
-    if cand_out:
+    # ★2026-12-08 用户定案：「今天要选股，但不买入，因为有持仓」。
+    #   本体 slots=2 是最多同时持有的仓位；持仓占满时空位=0，候选照常选出展示，
+    #   但不能写进 pending 让下一交易日又买入（否则超仓买成 4 只）。
+    #   空位按 slots - 当前持仓数算，候选只取前 empty 只。
+    free_slots = max(0, int(P["slots"]) - len(led["positions"]))
+    if cand_out and free_slots > 0:
         seen = {(b["code"], b.get("buyDate")) for b in led["pending"]}
-        for c in cand_out:
+        for c in cand_out[:free_slots]:
             if (c["code"], target_str) in seen:
                 continue
             led["pending"].append({
@@ -845,6 +850,9 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
                 "limitUp": c.get("limitUp"), "prevClose": c.get("prevClose"),
                 "amtRatio": c.get("amtRatio"), "amount": c.get("amount"),
             })
+    elif cand_out:
+        events.append("持仓已满 %d/%d 只：今晚照常选出 %d 只候选，但不写入待买（不买入）"
+                      % (len(led["positions"]), int(P["slots"]), len(cand_out)))
     led["asOf"] = buy_date
 
     # ---- 4) 产出页面用的 positions ----
