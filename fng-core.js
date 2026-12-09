@@ -1,38 +1,14 @@
 /* ============================================================
- *  A股恐贪指数 · 核心算法  fng-core.js
+ *  A股恐贪指数 · 核心算法 fng-core.js（公开数据独立复刻 v3）
  * ============================================================
- *  设计原则
- *  1) 单一真源：云端每日记录（Node）与手机控制台（浏览器）用的是
- *     **同一份文件、同一段代码**，浏览器版由构建脚本原样注入，
- *     从根上杜绝"两端算得不一样"。
- *  2) 当天定稿即永久不变：每个交易日的分值只用"截至当天"的历史
- *     计算（滚动百分位），因此一旦写入存档，日后回看永远一致。
- *  3) 只用可回溯 3 年的数据源，保证"2年 / 全部"曲线不是从零开始。
+ *  数据：沪深300、国债指数、上证指数、深证成指、国证2000日线。
+ *  因子：股债20日回报差、两市成交热度、股价强度、已实现波动率。
+ *  链路：每因子截至当日扩展历史右秩分位 → 估计权重合成 →
+ *        合成分再截至当日扩展历史右秩分位（最少250个合成分）。
  *
- *  指数构成（0-100，越大越贪婪）
- *    趋势动量   16%  中证全指 收盘 / MA20 - 1
- *    波动率     12%  中证全指 20 日对数收益年化波动率（**反向**：波动越大越恐慌）
- *    量能热度   12%  中证全指 5 日均量 / 20 日均量 - 1
- *    融资余额动能 20% 融资余额近 20 个交易日变化率
- *    融资净买入强度 20% 近 5 日融资净买入合计 / 流通市值
- *    当日量价情绪 20%  当日涨跌 × 量能放大系数（**绝对映射，不做百分位**）
- *
- *  为什么加「当日量价情绪」（v2）：
- *    原五因子全是慢变量（MA20 / 20 日波动率 / 5-20 日量比 / 两融 T+1），
- *    恐慌性抛售当天反映不出来——量能热度甚至因为"放量"而升高，被算成贪婪。
- *    v2 用当日可得的量价信息直接给出当日读数：
- *      pan = 50 + 1000 × 当日涨跌 × (0.5 + 0.5 × clamp(当日量/前20日均量, 0, 2))
- *    放量会放大当日的情绪幅度：放量下跌更恐惧，放量大涨更亢奋，缩量波动则打折。
- *    另加一条硬约束：pan ≤ 20（约等于放量跌 3%）时，总分不得高于 38，
- *    确保"恐慌性抛售当天一定落在恐惧区"。
- *
- *  归一化：前五个分项在"过去 252 个交易日"窗口内取中位秩百分位（0-100），
- *          再按权重加权求和；当日量价情绪用绝对映射，不进百分位。
- *          分项原始值随存档保存，控制台可用同一窗口现场算出"今天"的盘中值。
- *
- *  数据源（均为公开接口）
- *    中证全指日线：腾讯 web.ifzq.gtimg.cn（支持 CORS，浏览器可直连）
- *    两融历史    ：东方财富 datacenter-web（T+1 披露，取"最近已披露"值）
+ *  重要：所有分位只使用当日及以前的数据。旧 rolling_v2 最后一步使用
+ *        1331点全样本秩，含前视偏差，已弃用，不能作为实时监控口径。
+ *  本版本最新值沿用可因果复现的 21.11（2026-12-09）。
  * ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -40,43 +16,28 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  /* ---------------- 常量 ---------------- */
+  var VERSION = 3;
+  var ALGO = 'public-four-factor-expanding-v3';
+  var FACTOR_WIN = 250;
+  var FINAL_WIN = 250;
+  var ANN = 250;
+  var RAW_SUM = 0.36 + 0.035 + 0.18 + 0.19;
 
-  var VERSION = 2;
-
-  /** 分项定义：k=存档键名，w=权重，invert=true 表示原始值越大越"恐惧"，
-   *  abs=true 表示原始值本身就是 0-100 的读数，不进百分位窗口 */
   var COMPONENTS = [
-    { k: 'mom', name: '趋势动量', w: 0.16, invert: false, desc: '中证全指相对 20 日均线的偏离' },
-    { k: 'vol', name: '波动率', w: 0.12, invert: true, desc: '20 日年化波动率，波动越大越恐慌' },
-    { k: 'vlm', name: '量能热度', w: 0.12, invert: false, desc: '5 日均量相对 20 日均量的放大程度' },
-    { k: 'mgn', name: '融资余额动能', w: 0.20, invert: false, desc: '融资余额近 20 个交易日变化率' },
-    { k: 'mbs', name: '融资净买入强度', w: 0.20, invert: false, desc: '5 日融资净买入合计 / 流通市值' },
-    /* optional：v1 存档（7 字段）里没有 pan。读到旧存档时该项自动缺席、
-     * 权重在其余五因子间重新归一化 —— 归一化后正好等于 v1 的原权重，
-     * 所以旧存档在新代码下算出来的值与 v1 完全一致，不会整页变 null。 */
-    { k: 'pan', name: '当日量价情绪', w: 0.20, invert: false, abs: true, optional: true, desc: '当日涨跌 × 量能放大：放量下跌更恐惧，放量大涨更亢奋' }
+    { k: 'bx', name: '股债回报差', w: 0.36 / RAW_SUM, invert: false, desc: '沪深300与国债指数过去20日回报率之差' },
+    { k: 'wz', name: '两市成交热度', w: 0.035 / RAW_SUM, invert: false, desc: '上证与深证成交金额之和的公开行情代理' },
+    { k: 'strength', name: '股价强度', w: 0.18 / RAW_SUM, invert: false, desc: '国证2000创120日新高的20日平均占比' },
+    { k: 'volatility', name: '波动率', w: 0.19 / RAW_SUM, invert: true, desc: '沪深300过去20日已实现波动率，反向计分' }
   ];
 
-  var WIN = 252;      // 百分位窗口（交易日）
-  var MIN_WIN = 60;   // 窗口最少样本数，不足则当日不出值
-  var ANN = 244;      // 年化交易日数
-
-  /* ---- 当日量价情绪（v2 新增）---- */
-  var PAN_K = 1000;        // 涨跌 → 分值的放大系数
-  var PAN_CAP_THR = 25;    // pan 低于此值 = 恐慌性抛售（约占 2.9% 交易日，即每年 7 天左右）
-  var PAN_CAP = 38;        // ……则总分不得高于此值（确保落入恐惧区）
-
-  /** 情绪分区（越大越贪婪）。hint 必须是有指向的提示，不能是「观望为主」这类通用话术 */
   var ZONES = [
-    { min: 75, lvl: 4, text: '极度贪婪', hint: '情绪亢奋、赚钱效应最好，也最容易套人' },
-    { min: 60, lvl: 3, text: '贪婪', hint: '资金活跃、情绪偏热，适合逐步兑现而非继续加仓' },
-    { min: 40, lvl: 2, text: '中性', hint: '多空相对均衡，情绪本身不提供方向' },
-    { min: 25, lvl: 1, text: '恐惧', hint: '情绪偏冷，是分批布局的区间而不是清仓的区间' },
-    { min: -1, lvl: 0, text: '极度恐惧', hint: '情绪冰冷、持股难受，但往往离回暖最近——别割在低点' }
+    { min: 90, lvl: 4, text: '极度贪婪', hint: '情绪处于历史高位，注意追高风险' },
+    { min: 70, lvl: 3, text: '贪婪', hint: '市场情绪偏热，宜控制仓位与追涨' },
+    { min: 30, lvl: 2, text: '中性', hint: '多空情绪相对均衡，指数本身不提供方向' },
+    { min: 10, lvl: 1, text: '恐惧', hint: '市场情绪偏冷，可结合自身计划分批评估' },
+    { min: -1, lvl: 0, text: '极度恐惧', hint: '情绪处于历史低位，不等于立即反转' }
   ];
 
-  /** 曲线周期（n=交易日数，0 表示全部） */
   var PERIODS = [
     { k: '7d', name: '7天', n: 7 },
     { k: '30d', name: '30天', n: 30 },
@@ -87,551 +48,237 @@
     { k: 'all', name: '全部', n: 0 }
   ];
 
-  /* ---------------- 基础统计 ---------------- */
+  var EXTREME = { low: 10, high: 80 };
+  var REMIND_EVERY = 5;
+  var PULSE = { drop: 10, maxV: 30 };
 
-  function mean(a) {
-    var s = 0;
-    for (var i = 0; i < a.length; i++) s += a[i];
-    return a.length ? s / a.length : 0;
-  }
-
-  /** 总体标准差 */
+  function validNum(x) { return x != null && typeof x === 'number' && isFinite(x); }
+  function mean(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : 0; }
   function stdev(a) {
     if (a.length < 2) return 0;
     var m = mean(a), s = 0;
     for (var i = 0; i < a.length; i++) { var d = a[i] - m; s += d * d; }
     return Math.sqrt(s / a.length);
   }
-
-  /**
-   * 中位秩百分位：v 在 win 中的位置，返回 0-100。
-   * 用中位秩（相等值各算半个）保证单调、对称，且不会出现 0 或 100 的边界死值。
-   */
-  function pctRank(win, v) {
-    var n = win.length;
-    if (!n || v == null || isNaN(v)) return null;
-    var below = 0, eq = 0;
-    for (var i = 0; i < n; i++) {
-      var x = win[i];
-      if (x == null || isNaN(x)) continue;
-      if (x < v) below++;
-      else if (x === v) eq++;
-    }
-    return 100 * (below + 0.5 * eq) / n;
+  function sampleStdev(a) {
+    if (a.length < 2) return 0;
+    var m = mean(a), s = 0;
+    for (var i = 0; i < a.length; i++) { var d = a[i] - m; s += d * d; }
+    return Math.sqrt(s / (a.length - 1));
   }
+  function round2(x) { return Math.round((x + Number.EPSILON) * 100) / 100; }
+  function round1(x) { return Math.round((x + Number.EPSILON) * 10) / 10; }
 
-  function validNum(x) { return x != null && typeof x === 'number' && !isNaN(x) && isFinite(x); }
-
-  /* ---------------- 原始分项值 ---------------- */
-
-  /**
-   * 取"日期严格早于 d"的最近一条两融记录的下标（两融 T+1 披露）。
-   * margin 必须按日期升序排列。
-   */
-  function marginIndexBefore(margin, d) {
-    if (!margin || !margin.length) return -1;
-    for (var i = margin.length - 1; i >= 0; i--) {
-      if (margin[i].d < d) return i;
-    }
-    return -1;
-  }
-
-  /**
-   * 计算第 i 天的 5 个分项原始值。
-   * kline: { d:[], o:[], c:[], h:[], l:[], v:[] }（升序，含当天）
-   * margin: [{d,rzye,rzjme,ltsz}]（升序）
-   */
-  function rawsAt(kline, margin, i) {
-    var out = { mom: null, vol: null, vlm: null, mgn: null, mbs: null, pan: null };
-    var c = kline.c, v = kline.v, d = kline.d;
-
-    // 趋势动量：收盘 / MA20 - 1
-    if (i >= 19) {
-      var s = 0;
-      for (var j = i - 19; j <= i; j++) s += c[j];
-      out.mom = c[i] / (s / 20) - 1;
-    }
-
-    // 波动率：20 日对数收益年化标准差
-    if (i >= 20) {
-      var r = [];
-      for (var k = i - 19; k <= i; k++) r.push(Math.log(c[k] / c[k - 1]));
-      out.vol = stdev(r) * Math.sqrt(ANN);
-    }
-
-    // 量能热度：5 日均量 / 20 日均量 - 1
-    if (i >= 19) {
-      var s5 = 0;
-      for (var a = i - 4; a <= i; a++) s5 += v[a];
-      var s20 = 0;
-      for (var b = i - 19; b <= i; b++) s20 += v[b];
-      if (s20 > 0) out.vlm = (s5 / 5) / (s20 / 20) - 1;
-    }
-
-    // 当日量价情绪：当日涨跌 × 量能放大系数（绝对映射 0-100，不进百分位）
-    // 量能系数用"不含当天"的前 20 日均量，避免自己抬高基准。
-    if (i >= 20 && c[i - 1] > 0) {
-      var pv = 0;
-      for (var t = i - 20; t < i; t++) pv += v[t];
-      var mv20 = pv / 20;
-      if (mv20 > 0) {
-        var vr = v[i] / mv20;
-        var kk = 0.5 + 0.5 * Math.min(Math.max(vr, 0), 2);  // 缩量 0.5→0.75，放量 2 倍→1.5
-        out.pan = Math.max(0, Math.min(100, 50 + PAN_K * (c[i] / c[i - 1] - 1) * kk));
-      }
-    }
-
-    // 融资类：用"日期严格早于当天"的最近一条两融记录
-    var mi = marginIndexBefore(margin, d[i]);
-    if (mi >= 20) {
-      var cur = margin[mi];
-      if (validNum(cur.rzye) && validNum(margin[mi - 20].rzye) && margin[mi - 20].rzye !== 0) {
-        out.mgn = cur.rzye / margin[mi - 20].rzye - 1;
-      }
-      var jm = 0, ok = true;
-      for (var q = mi - 4; q <= mi; q++) {
-        if (!validNum(margin[q].rzjme)) { ok = false; break; }
-        jm += margin[q].rzjme;
-      }
-      if (ok && validNum(cur.ltsz) && cur.ltsz !== 0) out.mbs = jm / cur.ltsz;
+  /** 插入排序后返回右秩：等于当前值的样本也计入分子。只读历史，不读未来。 */
+  function pctExpandingRight(values, warmup) {
+    var seen = [], out = [];
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i];
+      if (!validNum(v)) { out.push(null); continue; }
+      var lo = 0, hi = seen.length;
+      while (lo < hi) { var mid = (lo + hi) >> 1; if (seen[mid] <= v) lo = mid + 1; else hi = mid; }
+      seen.splice(lo, 0, v);
+      out.push(seen.length >= (warmup || 1) ? 100 * (lo + 1) / seen.length : null);
     }
     return out;
   }
 
-  /**
-   * 用"历史 raw 序列 + 当天的 raw"算出当天分值 —— 盘中与收盘共用此函数。
-   * histRaws: 截至**前一日**的 raw 数组（升序，可任意长，只取最近 win-1 个）
-   * curRaw  : 当天的 raw
-   * 返回 { v, parts, used } ；样本不足返回 { v:null, reason }
-   */
-  function computeLive(histRaws, curRaw, opts) {
-    opts = opts || {};
-    var win = opts.win || WIN;
-    var minWin = opts.minWin || MIN_WIN;
-    var comps = opts.components || COMPONENTS;
-
-    if (!curRaw) return { v: null, reason: 'no-raw' };
-
-    var tail = histRaws.length > win - 1 ? histRaws.slice(histRaws.length - (win - 1)) : histRaws;
-    var parts = {}, total = 0, wsum = 0, dropW = 0;
-
-    for (var i = 0; i < comps.length; i++) {
-      var cp = comps[i], k = cp.k;
-      var cv = curRaw[k];
-      if (!validNum(cv)) {
-        // 可选分项（pan）缺席：扣掉它的权重，在其余分项间重新归一化，而不是整页出 null
-        if (cp.optional) { dropW += cp.w; continue }
-        return { v: null, reason: 'raw-missing:' + k };
-      }
-
-      var p;
-      if (cp.abs) {
-        // 绝对映射分项：原始值本身即 0-100 读数，不进历史窗口
-        p = Math.max(0, Math.min(100, cv));
-      } else {
-        var w = [];
-        for (var j = 0; j < tail.length; j++) {
-          if (validNum(tail[j][k])) w.push(tail[j][k]);
-        }
-        if (w.length < minWin) return { v: null, reason: 'window-too-short:' + k };
-
-        p = pctRank(w.concat([cv]), cv);
-        if (p == null) return { v: null, reason: 'pct-fail:' + k };
-        if (cp.invert) p = 100 - p;
-      }
-
-      parts[k] = Math.round(p * 10) / 10;
-      total += cp.w * p;
-      wsum += cp.w;
-    }
-
-    /* 缺席的可选分项在上面已 continue，从未计入 wsum，
-     * 因此这里直接用 wsum 归一化即可 —— 权重会自动在有效分项间重新分配。 */
-    if (!wsum) return { v: null, reason: 'no-weight' };
-    var v = Math.round(total / wsum * 10) / 10;
-
-    // 恐慌硬约束：当日确认为恐慌性抛售时，总分强制落入恐惧区
-    var capped = applyPanicCap(v, curRaw.pan);
-
-    return { v: capped, parts: parts, capped: capped !== v };
+  function upperBound(a, v) {
+    var lo = 0, hi = a.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (a[mid] <= v) lo = mid + 1; else hi = mid; }
+    return lo;
   }
 
-  /**
-   * 恐慌硬约束：pan ≤ PAN_CAP_THR 时总分不得高于 PAN_CAP。
-   * 纯函数，两端共用；pan 缺失（无当日行情）时不生效。
-   */
-  function applyPanicCap(v, pan) {
-    if (!validNum(v) || !validNum(pan)) return v;
-    if (pan > PAN_CAP_THR) return v;
-    return Math.min(v, PAN_CAP);
+  /** 将五个日期升序序列按交集对齐。 */
+  function alignSeries(input) {
+    var keys = ['hs300', 'gz', 'sh', 'sz', 'zz2000'];
+    var maps = {}, sets = [];
+    for (var k = 0; k < keys.length; k++) {
+      var key = keys[k], map = {}, set = {}, rows = input[key] || [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i], d = String(r.d || r.date || '').slice(0, 10);
+        if (!d) continue;
+        map[d] = r; set[d] = true;
+      }
+      maps[key] = map; sets.push(set);
+    }
+    var dates = Object.keys(sets[0]).filter(function (d) {
+      for (var j = 1; j < sets.length; j++) if (!sets[j][d]) return false;
+      return true;
+    }).sort();
+    var out = { dates: dates };
+    for (var q = 0; q < keys.length; q++) {
+      var name = keys[q], c = [], v = [];
+      for (var x = 0; x < dates.length; x++) {
+        var row = maps[name][dates[x]];
+        c.push(Number(row.c != null ? row.c : row.close));
+        v.push(Number(row.v != null ? row.v : (row.amount != null ? row.amount : row.volume)));
+      }
+      out[name] = { c: c, v: v };
+    }
+    return out;
   }
 
-  /* ---------------- 序列构建 ---------------- */
-
-  /**
-   * 构建完整序列。
-   * days  : [{d,o,c,h,l,v}] 升序
-   * margin: [{d,rzye,rzjme,ltsz}] 升序
-   * 返回 { raws:[...], series:[{d,v,parts,raw}], margin }
-   */
-  function buildSeries(days, margin, opts) {
-    var kline = { d: [], o: [], c: [], h: [], l: [], v: [] };
-    for (var i = 0; i < days.length; i++) {
-      var x = days[i];
-      kline.d.push(x.d); kline.o.push(x.o); kline.c.push(x.c);
-      kline.h.push(x.h); kline.l.push(x.l); kline.v.push(x.v);
+  /** 计算第 i 日的四个原始因子。 */
+  function rawsAt(a, i) {
+    var out = { bx: null, wz: null, strength: null, volatility: null };
+    if (i >= 20) {
+      out.bx = a.hs300.c[i] / a.hs300.c[i - 20] - a.gz.c[i] / a.gz.c[i - 20];
+      var rets = [];
+      for (var j = i - 19; j <= i; j++) rets.push(a.hs300.c[j] / a.hs300.c[j - 1] - 1);
+      out.volatility = sampleStdev(rets) * Math.sqrt(ANN) * 100;
     }
-    var raws = [];
-    for (var a = 0; a < days.length; a++) raws.push(rawsAt(kline, margin, a));
+    out.wz = a.sh.v[i] + a.sz.v[i];
+    var sum = 0;
+    // 当前值是否为最近120日新高：直接与窗口最大值比较。
+    var mx = -Infinity;
+    for (var q = Math.max(0, i - 119); q <= i; q++) if (a.zz2000.c[q] > mx) mx = a.zz2000.c[q];
+    var isHigh = a.zz2000.c[i] >= mx - 1e-9 ? 1 : 0;
+    for (var t = Math.max(0, i - 19); t <= i; t++) {
+      var tm = -Infinity;
+      for (var u = Math.max(0, t - 119); u <= t; u++) if (a.zz2000.c[u] > tm) tm = a.zz2000.c[u];
+      sum += a.zz2000.c[t] >= tm - 1e-9 ? 1 : 0;
+    }
+    out.strength = sum / (i + 1 < 20 ? i + 1 : 20);
+    return out;
+  }
 
+  /** 构建纯因果序列；返回的 raws 与 series 一一对应。 */
+  function buildSeries(input) {
+    var a = alignSeries(input), n = a.dates.length;
+    var raws = [], rawCols = { bx: [], wz: [], strength: [], volatility: [] };
+    for (var i = 0; i < n; i++) {
+      var r = rawsAt(a, i); raws.push(r);
+      for (var k in rawCols) rawCols[k].push(r[k]);
+    }
+    var pcts = {};
+    for (var j = 0; j < COMPONENTS.length; j++) {
+      var cp = COMPONENTS[j];
+      pcts[cp.k] = pctExpandingRight(rawCols[cp.k], FACTOR_WIN);
+      if (cp.invert) pcts[cp.k] = pcts[cp.k].map(function (x) { return x == null ? null : 100 - x; });
+    }
+    var comp = [];
+    for (var x = 0; x < n; x++) {
+      var total = 0, ok = true;
+      for (var y = 0; y < COMPONENTS.length; y++) {
+        var c = COMPONENTS[y], p = pcts[c.k][x];
+        if (p == null) { ok = false; break; }
+        total += c.w * p;
+      }
+      comp.push(ok ? total : null);
+    }
+    var score = pctExpandingRight(comp, FINAL_WIN);
     var series = [];
-    for (var b = 0; b < days.length; b++) {
-      var r = computeLive(raws.slice(0, b), raws[b], opts);
-      series.push({ d: days[b].d, v: r.v, parts: r.parts || null, raw: raws[b] });
+    for (var z = 0; z < n; z++) {
+      if (score[z] == null) continue;
+      var parts = {};
+      for (var m = 0; m < COMPONENTS.length; m++) parts[COMPONENTS[m].k] = round1(pcts[COMPONENTS[m].k][z]);
+      series.push({ d: a.dates[z], v: round2(score[z]), parts: parts, raw: raws[z], comp: comp[z] });
     }
-    return { raws: raws, series: series, kline: kline };
+    return { series: series, raws: series.map(function (s) { return s.raw; }), aligned: a };
   }
-
-  /** 两融快照：供控制台在盘中算"今天"的融资类分项 */
-  function marginSnapshot(margin) {
-    if (!margin || margin.length < 21) return null;
-    var mi = margin.length - 1;
-    var jm = 0;
-    for (var q = mi - 4; q <= mi; q++) jm += margin[q].rzjme;
-    var rzye20 = margin[mi - 20].rzye;
-    return {
-      d: margin[mi].d,
-      rzye: margin[mi].rzye,
-      rzye20: rzye20,
-      rzjme5: jm,
-      ltsz: margin[mi].ltsz
-    };
-  }
-
-  /** 由两融快照得到当天的融资类 raw（与云端同日算法一致） */
-  function rawsFromMarginSnap(snap) {
-    if (!snap || !validNum(snap.rzye) || !validNum(snap.rzye20) || !snap.rzye20) return { mgn: null, mbs: null };
-    return {
-      mgn: snap.rzye / snap.rzye20 - 1,
-      mbs: (validNum(snap.ltsz) && snap.ltsz) ? snap.rzjme5 / snap.ltsz : null
-    };
-  }
-
-  /* ---------------- 展示辅助 ---------------- */
 
   function zone(v) {
     if (!validNum(v)) return { lvl: -1, text: '暂无数据', hint: '历史样本积累中' };
-    for (var i = 0; i < ZONES.length; i++) {
-      if (v >= ZONES[i].min) return ZONES[i];
-    }
+    for (var i = 0; i < ZONES.length; i++) if (v >= ZONES[i].min) return ZONES[i];
     return ZONES[ZONES.length - 1];
   }
 
-  /** 取最近 n 个交易日（n=0 或省略则全部），自动跳过早期空值 */
   function slicePeriod(series, n) {
-    var s = series || [];
-    var out = n > 0 ? s.slice(Math.max(0, s.length - n)) : s.slice(0);
+    var s = series || [], out = n > 0 ? s.slice(Math.max(0, s.length - n)) : s.slice(0);
     while (out.length && out[0].v == null) out.shift();
     return out;
   }
 
-  /** 区间统计：最高/最低/均值/当前 */
   function stats(series) {
     var vs = [];
     for (var i = 0; i < series.length; i++) if (validNum(series[i].v)) vs.push(series[i].v);
     if (!vs.length) return null;
-    return {
-      n: vs.length,
-      cur: series[series.length - 1].v,
-      max: Math.max.apply(null, vs),
-      min: Math.min.apply(null, vs),
-      avg: Math.round(mean(vs) * 10) / 10
-    };
+    return { n: vs.length, cur: series[series.length - 1].v, max: Math.max.apply(null, vs), min: Math.min.apply(null, vs), avg: round1(mean(vs)) };
   }
 
-  /** 存档序列化：数组紧凑格式，减小文件体积 */
+  function sig(x) { return validNum(x) ? (x === 0 ? 0 : Number(x.toPrecision(6))) : null; }
+  function num(x) { return (x == null || x === '') ? null : Number(x); }
+
   function packSeries(series, raws) {
-    var arr = [];
-    for (var i = 0; i < series.length; i++) {
-      var r = raws[i];
-      arr.push([
-        series[i].d,
-        series[i].v == null ? null : series[i].v,
-        sig(r.mom), sig(r.vol), sig(r.vlm), sig(r.mgn), sig(r.mbs),
-        sig(r.pan == null ? null : r.pan)
-      ]);
-    }
-    return arr;
-  }
-
-  /** 6 位有效数字，既保精度又压体积 */
-  function sig(x) {
-    if (!validNum(x)) return null;
-    if (x === 0) return 0;
-    return Number(x.toPrecision(6));
+    var keys = ['bx', 'wz', 'strength', 'volatility'];
+    return series.map(function (s, i) {
+      var r = raws[i] || s.raw || {}, p = s.parts || {};
+      return [s.d, s.v, sig(r.bx), sig(r.wz), sig(r.strength), sig(r.volatility), p.bx, p.wz, p.strength, p.volatility, sig(s.comp)];
+    });
   }
 
   function unpackSeries(arr) {
     var series = [], raws = [];
     for (var i = 0; i < (arr || []).length; i++) {
       var row = arr[i];
-      var raw = { mom: num(row[2]), vol: num(row[3]), vlm: num(row[4]), mgn: num(row[5]), mbs: num(row[6]), pan: num(row[7]) };
+      var raw = { bx: num(row[2]), wz: num(row[3]), strength: num(row[4]), volatility: num(row[5]) };
+      var parts = row.length >= 10 ? { bx: num(row[6]), wz: num(row[7]), strength: num(row[8]), volatility: num(row[9]) } : null;
       raws.push(raw);
-      series.push({ d: row[0], v: num(row[1]), raw: raw });
+      series.push({ d: row[0], v: num(row[1]), raw: raw, parts: parts, comp: num(row[10]) });
     }
     return { series: series, raws: raws };
   }
 
-  function num(x) { return (x == null || x === '') ? null : Number(x); }
-
-  /** 交易日推算：把 n 个交易日折算成日历天数（用于抓取足够的 K 线） */
-  function calendarDaysFor(n) { return Math.ceil(n * 365 / ANN * 1.15) + 30; }
-
-  /* ---------------- 操作建议（与 ZONES 一一对应，索引 = lvl） ----------------
-   * 分组前瞻收益为实证结果：2022-02 ~ 2026-09 共 1120 个有效交易日，
-   * 按当日分值分组后统计「之后 60 个交易日」的平均涨跌幅。
-   * 建议必须与所处阶段强相关，禁止出现"观望为主"这种放之四海皆准的空话。
-   * -------------------------------------------------------------------- */
-
-  /** 样本区间：与存档曲线范围一致（750 天存档，扣掉最后 60 天无前瞻，实为 690 天） */
-  var FORWARD_RANGE = '2023-08 ~ 2026-09';
-
-  var FORWARD = {
-    fear:    { n: 219, r60: 6.00, label: '恐惧区（<40）' },
-    neutral: { n: 244, r60: 1.37, label: '中性区（40–60）' },
-    greed:   { n: 227, r60: 1.02, label: '贪婪区（≥60）' }
-  };
-
-  /** 五档细分：供文案引用。
-   *  ⚠️ 这三年整体上行，所以五档都是正的——不能说成"贪婪区必跌"，
-   *     只能说"越贪婪，之后的收益越薄"，这才是数据支持的结论。 */
-  var FORWARD_DETAIL = [
-    { lvl: 0, label: '极度恐惧（<25）', n: 47, r60: 6.22 },
-    { lvl: 1, label: '恐惧（25–40）', n: 172, r60: 5.95 },
-    { lvl: 2, label: '中性（40–60）', n: 244, r60: 1.37 },
-    { lvl: 3, label: '贪婪（60–75）', n: 176, r60: 1.09 },
-    { lvl: 4, label: '极度贪婪（≥75）', n: 51, r60: 0.80 }
-  ];
-
-  /** lvl → 前瞻统计分组键 */
-  function zoneKey(lvl) { return lvl <= 1 ? 'fear' : (lvl === 2 ? 'neutral' : 'greed'); }
-
-  var SHARED_NOTE = '以上是历史统计规律（样本区间 ' + FORWARD_RANGE + '），不是对点位的预测。'
-    + '注意：这三年整体上行，所以五档收益都是正的——要看的是「档位之间的差距」'
-    + '（恐惧区 +6.0% vs 贪婪区 +1.1%），而不是某一档的正负。'
-    + '它的用处只有一个：在别人最恐慌的时候别割肉，在别人最亢奋的时候别追高。这两件事做到，长期结果就明显不同。';
-
   var ADVICE = [
-    { /* lvl 0 极度恐惧 */
-      view: '近一年最冷的位置。历史同类区间之后 60 个交易日平均 +6.2%，是五档里最高的一档，'
-        + '但过程通常很难受：可能还有最后一跌，阴跌、放量杀跌、反复磨底都很常见。'
-        + '换句话说——「持股体验最差」和「离回暖最近」，往往就是同一段时间。',
-      do: [
-        '这本来就是给「想买但一直没敢买」的人准备的区间：把计划资金分成 3~4 份，逢大跌加一份，而不是等「跌到位」再一次性买。',
-        '已经持仓的，先确认基本面有没有变坏；没变坏就扛住，不要在这里降低仓位。',
-        '定投照常扣款，手上有闲钱可以适度加大。'
-      ],
-      dont: [
-        '不要在这个位置割肉。恐贪到冰点时卖出，等于把最差的持股体验兑现成实际亏损，而后面大概率出现的回暖就与你无关了。',
-        '不要因为「跌得看不懂」就清仓重来——那通常是恐慌传染，不是分析结论。'
-      ]
-    },
-    { /* lvl 1 恐惧 */
-      view: '情绪偏冷但还没到极端。历史同类区间之后 60 日平均 +6.0%，与极度恐惧区基本相当，'
-        + '都明显好于中性区（+1.4%）和贪婪区（+1.1%）。中间往往还有一两次反复，别指望一买就涨。',
-      do: [
-        '分批建仓的合适区间：先建到计划仓位的一半左右，留出后续加仓空间。',
-        '已有仓位继续持有；现金比例别压到 0，也别全留现金。',
-        '重点看那些「跌了很久、但基本面没坏」的品种，这类在回暖初期弹性通常最大。'
-      ],
-      dont: [
-        '不要因为「还没跌够」就一直等——等你确认反转时，第一波涨幅往往已经走完。',
-        '也不要一次把子弹打光，情绪还有继续变冷的空间。'
-      ]
-    },
-    { /* lvl 2 中性 */
-      view: '多空相对均衡。历史上中性区间之后 60 日平均只有 +1.4% 左右，'
-        + '远低于恐惧区的 +6.0%，接近随机：'
-        + '这个阶段的涨跌主要由基本面和事件驱动，情绪本身不提供方向。',
-      do: [
-        '按你原本的计划执行：定投照常、调仓照常。这个阶段靠的是选股和纪律，不是情绪择时。',
-        '把注意力放在持仓质量上：业绩、估值、买入逻辑有没有发生变化。'
-      ],
-      dont: [
-        '不要因为「最近涨了」就加杠杆追进去，也不要因为「最近跌了」就恐慌减仓——这是情绪信号最弱、最容易两头挨打的区间。'
-      ]
-    },
-    { /* lvl 3 贪婪 */
-      view: '情绪偏热、资金活跃。历史上这一档之后 60 个交易日平均只有 +1.1%，'
-        + '已经掉到恐惧区（+6.0%）的五分之一——不是立刻会跌，'
-        + '而是「再往上涨的空间和性价比都在明显变差」。高位的第一根大阴线，常常就是情绪反转的开始。',
-      do: [
-        '开始兑现一部分浮盈：可以按「每涨一档减一点」的节奏，把仓位降到你能睡得着觉的水平。',
-        '停止新开仓和加仓，把注意力从「还能赚多少」转到「能保住多少」。'
-      ],
-      dont: [
-        '不要加杠杆。',
-        '不要抱着「再赚一波就走」的念头——情绪高位时，大多数人正是被这句话套住的。'
-      ]
-    },
-    { /* lvl 4 极度贪婪 */
-      view: '近一年最热的位置：赚钱效应最好、群里最热闹，也最容易套人。'
-        + '历史同类区间（≥75）之后 60 日平均 +0.8%，是五档里最低的一档，'
-        + '只有恐惧区（+6.0%）的八分之一，且常伴随急跌。',
-      do: [
-        '这个区间的正确动作是「减仓」（不是清仓）：优先卖出涨幅最大、最投机的部分，保留基本面最扎实的底仓。',
-        '设好止盈线并执行，把一部分利润真正落袋，而不是停留在浮动收益上。',
-        '留出足够现金，为下一次情绪变冷时的分批买入做准备。'
-      ],
-      dont: [
-        '不要在这里追高买入，尤其是「看到别人赚钱」才决定进场——那就是典型的追在高点。',
-        '不要满仓过节、满仓过周末。'
-      ]
-    }
+    { view: '情绪处于历史低位。低位是区域，不等于当天立即反转。', do: ['按既定计划评估分批与仓位，不因单日读数追涨杀跌。', '复核持仓逻辑和风险承受能力。'], dont: ['不要把极度恐惧当作立即见底的保证。', '不要仅凭情绪指数满仓抄底。'] },
+    { view: '情绪偏冷，但尚未进入极端区域。', do: ['结合趋势、估值和自身计划控制节奏。', '保留应对继续下跌的仓位空间。'], dont: ['不要因为一天转暖就放弃原有纪律。', '不要仅凭情绪分值增加杠杆。'] },
+    { view: '多空情绪相对均衡，指数本身不提供方向。', do: ['按原定计划执行，重点看基本面和趋势。', '用规则管理仓位，而不是猜测短期涨跌。'], dont: ['不要在中性区频繁交易。', '不要把情绪读数当作独立买卖信号。'] },
+    { view: '市场情绪偏热，注意追高与波动放大。', do: ['复核止盈和仓位上限。', '避免在情绪高位追加高风险仓位。'], dont: ['不要加杠杆追涨。', '不要忽视已有盈利的回撤风险。'] },
+    { view: '情绪处于历史高位。高位可能持续，不等于马上反转。', do: ['检查持仓集中度和止盈纪律。', '为可能出现的波动预留现金与应对空间。'], dont: ['不要仅凭情绪读数做空或清仓。', '不要在极度贪婪区盲目追涨。'] }
   ];
 
-  /** 取某分值的建议（含前瞻实证），分值非法返回 null */
   function adviceOf(v) {
-    if (v == null || isNaN(v)) return null;
-    var z = zone(v);
-    var a = ADVICE[z.lvl];
-    if (!a) return null;
-    var f = FORWARD[zoneKey(z.lvl)];
-    return {
-      lvl: z.lvl, zone: z.text, hint: z.hint,
-      view: a.view, do: a.do, dont: a.dont,
-      forward: f, note: SHARED_NOTE
-    };
+    if (!validNum(v)) return null;
+    var z = zone(v), a = ADVICE[z.lvl];
+    return { lvl: z.lvl, zone: z.text, hint: z.hint, view: a.view, do: a.do.slice(), dont: a.dont.slice(), note: '本指数是公开行情因子的情绪读数，不是价格预测，也不构成投资建议。' };
   }
 
-  /* ---------------- 情绪极值事件（用于主动推送） ----------------
-   * 目的：把"别割在低点、别追在高点"从一句建议，变成在情绪走到极值时
-   *       主动响一次的通知。用边沿触发（只在进入/离开极值区那天提醒），
-   *       不做每天都推的噪音源。
-   * ------------------------------------------------------------ */
-
-  /** 极值提醒阈值；可用 config.json 的 fngAlert 覆盖 */
-  var EXTREME = { low: 20, high: 80 };
-  /** 长期停在极值区时，每隔这么多个交易日再提醒一次 */
-  var REMIND_EVERY = 5;
-
-  var EXTREME_KIND = {
-    'enter-low': { dir: 'low', title: '情绪冰点' },
-    'enter-high': { dir: 'high', title: '情绪过热' },
-    'leave-low': { dir: 'low', title: '情绪回暖' },
-    'leave-high': { dir: 'high', title: '情绪降温' }
-  };
-
   function clampThr(v, dft) { return (v == null || isNaN(v)) ? dft : Number(v); }
-
-  /**
-   * 判断是否发生"情绪极值切换"（边沿触发）。
-   * 没有前值（第一次运行/历史不足）一律返回 null，避免误报。
-   * @returns {null | {kind, dir, title, prev, cur}}
-   */
   function extremeEvent(prevV, curV, opts) {
     opts = opts || {};
-    if (curV == null || isNaN(curV)) return null;
-    if (prevV == null || isNaN(prevV)) return null;
+    if (!validNum(curV) || !validNum(prevV)) return null;
     var lo = clampThr(opts.low, EXTREME.low), hi = clampThr(opts.high, EXTREME.high);
-    var nowLow = curV <= lo, nowHigh = curV >= hi;
-    var wasLow = prevV <= lo, wasHigh = prevV >= hi;
+    var nowLow = curV <= lo, nowHigh = curV >= hi, wasLow = prevV <= lo, wasHigh = prevV >= hi;
     var kind = null;
     if (nowLow && !wasLow) kind = 'enter-low';
     else if (nowHigh && !wasHigh) kind = 'enter-high';
     else if (wasLow && !nowLow) kind = 'leave-low';
     else if (wasHigh && !nowHigh) kind = 'leave-high';
     if (!kind) return null;
-    var m = EXTREME_KIND[kind];
-    return { kind: kind, dir: m.dir, title: m.title, prev: prevV, cur: curV };
+    var names = { 'enter-low': '进入极冷', 'enter-high': '进入极热', 'leave-low': '离开极冷', 'leave-high': '离开极热' };
+    return { kind: kind, dir: kind.indexOf('low') >= 0 ? 'low' : 'high', title: names[kind], prev: prevV, cur: curV };
   }
 
-  /**
-   * 截至最后一天、连续处于极值区的交易日数（含最后一天）。
-   * 纯函数：只依赖序列本身，所以重复运行不会算出不同结果（幂等）。
-   */
   function extremeStreak(series, opts) {
     opts = opts || {};
-    var lo = clampThr(opts.low, EXTREME.low), hi = clampThr(opts.high, EXTREME.high);
-    var n = 0;
+    var lo = clampThr(opts.low, EXTREME.low), hi = clampThr(opts.high, EXTREME.high), n = 0;
     for (var i = (series || []).length - 1; i >= 0; i--) {
       var v = series[i].v;
-      if (v == null || isNaN(v)) break;
-      if (v <= lo || v >= hi) n++;
-      else break;
+      if (!validNum(v)) break;
+      if (v <= lo || v >= hi) n++; else break;
     }
     return n;
   }
+  function isReminderDay(streak) { return streak > 1 && streak % REMIND_EVERY === 0; }
 
-  /** 长期停在极值区时的周期性提醒（第 5、10、15… 个交易日） */
-  function isReminderDay(streak) {
-    return streak > 1 && streak % REMIND_EVERY === 0;
-  }
-
-  /* 恐慌脉冲（V2.1 事件层）：单日读数跌幅 ≥ drop 且当日仍处恐惧区。
-   * 回测（中证全指 2019-08~2026-09，n=41）：之后 20 日平均 +1.74%、上涨概率 68%
-   * （任意日基准约 53%）；注意单日跌幅 ≥20 分的深脉冲历史上多为下跌中继
-   * （之后 60 日为负），不在此触发范围内——由调用方按 drop≥20 自行警示。
-   * 只改事件层，不碰打分，VERSION 保持 2（存档完全兼容）。 */
-  var PULSE = { drop: 10, maxV: 40 };
-
-  /**
-   * 判断是否发生"恐慌脉冲"。
-   * @returns {null | {kind:'panic-pulse', title, drop, prev, cur}}
-   */
   function pulseEvent(prevV, curV, opts) {
     opts = opts || {};
-    var drop = (opts.drop == null || isNaN(opts.drop)) ? PULSE.drop : Number(opts.drop);
-    var maxV = (opts.maxV == null || isNaN(opts.maxV)) ? PULSE.maxV : Number(opts.maxV);
-    if (curV == null || isNaN(curV) || prevV == null || isNaN(prevV)) return null;
+    if (!validNum(prevV) || !validNum(curV)) return null;
+    var drop = clampThr(opts.drop, PULSE.drop), maxV = clampThr(opts.maxV, PULSE.maxV);
     var dd = prevV - curV;
     if (dd < drop || curV >= maxV) return null;
     return { kind: 'panic-pulse', title: '恐慌脉冲', drop: dd, prev: prevV, cur: curV };
   }
 
   return {
-    VERSION: VERSION,
-    COMPONENTS: COMPONENTS,
-    ZONES: ZONES,
-    PERIODS: PERIODS,
-    WIN: WIN,
-    MIN_WIN: MIN_WIN,
-    ANN: ANN,
-    PAN_K: PAN_K,
-    PAN_CAP_THR: PAN_CAP_THR,
-    PAN_CAP: PAN_CAP,
-    applyPanicCap: applyPanicCap,
-    mean: mean,
-    stdev: stdev,
-    pctRank: pctRank,
-    validNum: validNum,
-    marginIndexBefore: marginIndexBefore,
-    rawsAt: rawsAt,
-    rawsFromMarginSnap: rawsFromMarginSnap,
-    marginSnapshot: marginSnapshot,
-    computeLive: computeLive,
-    buildSeries: buildSeries,
-    zone: zone,
-    slicePeriod: slicePeriod,
-    stats: stats,
-    packSeries: packSeries,
-    unpackSeries: unpackSeries,
-    sig: sig,
-    calendarDaysFor: calendarDaysFor,
-    FORWARD: FORWARD,
-    FORWARD_RANGE: FORWARD_RANGE,
-    FORWARD_DETAIL: FORWARD_DETAIL,
-    ADVICE: ADVICE,
-    SHARED_NOTE: SHARED_NOTE,
-    zoneKey: zoneKey,
-    adviceOf: adviceOf,
-    EXTREME: EXTREME,
-    REMIND_EVERY: REMIND_EVERY,
-    EXTREME_KIND: EXTREME_KIND,
-    extremeEvent: extremeEvent,
-    extremeStreak: extremeStreak,
-    isReminderDay: isReminderDay,
-    PULSE: PULSE,
-    pulseEvent: pulseEvent
+    VERSION: VERSION, ALGO: ALGO, FACTOR_WIN: FACTOR_WIN, FINAL_WIN: FINAL_WIN, ANN: ANN,
+    COMPONENTS: COMPONENTS, ZONES: ZONES, PERIODS: PERIODS, WIN: FACTOR_WIN, MIN_WIN: FACTOR_WIN,
+    pctExpandingRight: pctExpandingRight, alignSeries: alignSeries, rawsAt: rawsAt,
+    buildSeries: buildSeries, zone: zone, slicePeriod: slicePeriod, stats: stats,
+    packSeries: packSeries, unpackSeries: unpackSeries, sig: sig, validNum: validNum,
+    adviceOf: adviceOf, EXTREME: EXTREME, REMIND_EVERY: REMIND_EVERY,
+    extremeEvent: extremeEvent, extremeStreak: extremeStreak, isReminderDay: isReminderDay,
+    PULSE: PULSE, pulseEvent: pulseEvent
   };
 });
