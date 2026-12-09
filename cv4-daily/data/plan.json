@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.3",
  "engine": "independent",
- "generatedAt": "2026-12-08T20:34:29+08:00",
- "dataDate": "2026-12-08",
- "targetDate": "2026-12-09",
- "elapsedSec": 618.2,
+ "generatedAt": "2026-12-09T20:14:01+08:00",
+ "dataDate": "2026-12-09",
+ "targetDate": "2026-12-10",
+ "elapsedSec": 697.1,
  "gate": {
   "open": false,
-  "benchPrevClose": 3994.11,
-  "benchMA60": 4189.31,
-  "note": "沪深300 前收 3994.11 MA60 4189.31 → 关"
+  "benchPrevClose": 4013.84,
+  "benchMA60": 4179.96,
+  "note": "沪深300 前收 4013.84 MA60 4179.96 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,11 +23,11 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1155069.9060764003,
+ "q33": 1154269.9318719998,
  "dataHealth": {
-  "poolTotal": 4425,
-  "scanned": 4356,
-  "fresh": 4426,
+  "poolTotal": 4424,
+  "scanned": 4355,
+  "fresh": 4425,
   "cached": 138,
   "failed": 0,
   "failRate": 0.0,
@@ -35,60 +35,14 @@
   "hs300": 283
  },
  "signals": {
-  "cold": 4,
-  "hs300": 1,
-  "list": [
-   {
-    "code": "002818",
-    "name": "富森美",
-    "refDate": "2026-12-08",
-    "refPrice": 11.42,
-    "dd": -6.85
-   },
-   {
-    "code": "600356",
-    "name": "恒丰纸业",
-    "refDate": "2026-12-08",
-    "refPrice": 10.72,
-    "dd": -8.38
-   },
-   {
-    "code": "600626",
-    "name": "申达股份",
-    "refDate": "2026-12-08",
-    "refPrice": 3.74,
-    "dd": -6.97
-   },
-   {
-    "code": "601518",
-    "name": "吉林高速",
-    "refDate": "2026-12-08",
-    "refPrice": 2.86,
-    "dd": -6.54
-   },
-   {
-    "code": "300628",
-    "name": "亿联网络",
-    "refDate": "2026-12-08",
-    "refPrice": 42.75,
-    "dd": -3.54
-   }
-  ]
+  "cold": 0,
+  "hs300": 0,
+  "list": []
  },
  "buys": [],
  "sells": [],
  "positions": [],
  "watch": [
-  {
-   "code": "000651",
-   "name": "格力电器",
-   "refDate": "2026-12-07",
-   "refPrice": 40.98,
-   "triggerPrice": 40.16,
-   "expireDate": "2026-12-21",
-   "daysLeft": 9,
-   "channel": "hs300"
-  },
   {
    "code": "300628",
    "name": "亿联网络",
@@ -96,7 +50,7 @@
    "refPrice": 42.75,
    "triggerPrice": 41.89,
    "expireDate": "2026-12-22",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -106,17 +60,7 @@
    "refPrice": 42.44,
    "triggerPrice": 41.59,
    "expireDate": "2026-12-21",
-   "daysLeft": 9,
-   "channel": "hs300"
-  },
-  {
-   "code": "600050",
-   "name": "中国联通",
-   "refDate": "2026-12-07",
-   "refPrice": 4.37,
-   "triggerPrice": 4.28,
-   "expireDate": "2026-12-21",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "hs300"
   },
   {
@@ -126,7 +70,7 @@
    "refPrice": 7.47,
    "triggerPrice": 7.32,
    "expireDate": "2026-12-18",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -136,7 +80,7 @@
    "refPrice": 2.86,
    "triggerPrice": 2.8,
    "expireDate": "2026-12-22",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -146,21 +90,20 @@
    "refPrice": 2.98,
    "triggerPrice": 2.92,
    "expireDate": "2026-12-21",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "hs300"
   }
  ],
  "closed": [],
  "notes": [
-  "002818 回踩触发但闸门【关】→ 机会作废",
-  "600356 回踩触发但闸门【关】→ 机会作废",
-  "600626 回踩触发但闸门【关】→ 机会作废"
+  "000651 回踩触发但闸门【关】→ 机会作废",
+  "600050 回踩触发但闸门【关】→ 机会作废"
  ],
  "ledger": {
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-09",
   "positions": 0,
   "pending": 0,
-  "watch": 7,
+  "watch": 5,
   "closed": 0
  }
 }
