@@ -1,10 +1,10 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-09T06:37:56+08:00",
- "elapsedSec": 645.6,
- "dataDate": "2026-12-08",
- "targetDate": "2026-12-09",
+ "generatedAt": "2026-12-09T19:36:29+08:00",
+ "elapsedSec": 1080.9,
+ "dataDate": "2026-12-09",
+ "targetDate": "2026-12-10",
  "today": "2026-12-09",
  "independence": {
   "kline": "sina",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-09 06:37:55",
+  "bjNow": "2026-12-09 19:36:28",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4606,
+  "fresh": 4602,
   "fromCache": 0,
-  "failed": 0,
+  "failed": 4,
   "poolTotal": 4606,
-  "failRate": 0.0,
-  "level": "ok"
+  "failRate": 0.00087,
+  "level": "warn"
  },
  "params": {
   "stopLossPct": 20,
@@ -40,52 +40,52 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-08",
+  "date": "2026-12-09",
   "paused": false,
-  "zbMa": 0.37107672620683,
-  "premLag": 0.02959240423785825,
+  "zbMa": 0.359063961219367,
+  "premLag": 0.03277125703692775,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.2676056338028169,
-  "boardCount": 110,
-  "regToday": 0.22413793103448276,
-  "regThr": 0.25301204819277107,
+  "zbRateToday": 0.36585365853658536,
+  "boardCount": 55,
+  "regToday": 0.13636363636363635,
+  "regThr": 0.25,
   "regHit": false
  },
  "candidates": [
   {
-   "code": "002997",
-   "sym": "sz002997",
-   "name": "瑞鹄模具",
-   "amtRatio": 3.6159,
-   "amount": 147317917,
-   "amountYi": 1.47,
+   "code": "000905",
+   "sym": "sz000905",
+   "name": "厦门港务",
+   "amtRatio": 6.8976,
+   "amount": 400526738,
+   "amountYi": 4.01,
    "lbc": 1,
-   "close": 23.09,
-   "prevClose": 20.99,
-   "limitUp": 23.09,
-   "limitDown": 18.89,
+   "close": 8.46,
+   "prevClose": 7.69,
+   "limitUp": 8.46,
+   "limitDown": 6.92,
    "limitPct": 10.0,
    "jigou": false,
    "nameHasST": false,
    "limitUpIf5": null
   },
   {
-   "code": "002848",
-   "sym": "sz002848",
-   "name": "高斯贝尔",
-   "amtRatio": 3.6016,
-   "amount": 266949923,
-   "amountYi": 2.67,
+   "code": "600749",
+   "sym": "sh600749",
+   "name": "西藏旅游",
+   "amtRatio": 6.7603,
+   "amount": 255093987,
+   "amountYi": 2.55,
    "lbc": 1,
-   "close": 13.43,
-   "prevClose": 12.23,
-   "limitUp": 13.45,
-   "limitDown": 11.01,
+   "close": 11.74,
+   "prevClose": 10.67,
+   "limitUp": 11.74,
+   "limitDown": 9.6,
    "limitPct": 10.0,
    "jigou": false,
    "nameHasST": false,
@@ -93,27 +93,6 @@
   }
  ],
  "positions": [
-  {
-   "code": "600983",
-   "sym": "sh600983",
-   "name": "惠而浦",
-   "shares": 45300,
-   "cost": 9.49,
-   "costC": 949,
-   "highWater": 9.77,
-   "highWaterC": 977,
-   "entryDate": "2026-12-08",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 7.59,
-   "stopC": 759,
-   "trail": 7.82,
-   "trailC": 782,
-   "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
-  },
   {
    "code": "603112",
    "sym": "sh603112",
@@ -124,7 +103,7 @@
    "highWater": 19.18,
    "highWaterC": 1918,
    "entryDate": "2026-12-08",
-   "heldDays": 1,
+   "heldDays": 2,
    "sellable": true,
    "stop": 14.24,
    "stopC": 1424,
@@ -137,11 +116,37 @@
   }
  ],
  "ledger": {
-  "asOf": "2026-12-08",
-  "pending": [],
-  "closed": [],
+  "asOf": "2026-12-09",
+  "pending": [
+   {
+    "code": "000905",
+    "name": "厦门港务",
+    "signalDate": "2026-12-09",
+    "buyDate": "2026-12-10",
+    "limitUp": 8.46,
+    "prevClose": 7.69,
+    "amtRatio": 6.8976,
+    "amount": 400526738
+   }
+  ],
+  "closed": [
+   {
+    "code": "600983",
+    "name": "惠而浦",
+    "buyDate": "2026-12-08",
+    "sellDate": "2026-12-09",
+    "buyPrice": 9.49,
+    "sellPrice": 9.19,
+    "reason": "断板",
+    "pnlPct": -3.16,
+    "heldDays": 1,
+    "shares": 45300,
+    "pnlAmt": -13590.0,
+    "auto": true
+   }
+  ],
   "events": [
-   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
+   "卖出 600983 惠而浦：2026-12-09 9.19（断板，-3.16%，持有1日）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
@@ -154,6 +159,8 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
+  "日线缺 4 只（停牌/退市/新股），不影响闸门主样本",
+  "取数异常：0 只退回旧缓存、4 只完全失败（共占 0.1%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {

@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "asOf": "2026-12-08",
+ "asOf": "2026-12-09",
  "positions": [
   {
    "code": "603112",
@@ -12,19 +12,34 @@
    "highWater": 19.18,
    "signalDate": "2026-12-07",
    "auto": true
-  },
+  }
+ ],
+ "pending": [
+  {
+   "code": "000905",
+   "name": "厦门港务",
+   "signalDate": "2026-12-09",
+   "buyDate": "2026-12-10",
+   "limitUp": 8.46,
+   "prevClose": 7.69,
+   "amtRatio": 6.8976,
+   "amount": 400526738
+  }
+ ],
+ "closed": [
   {
    "code": "600983",
    "name": "惠而浦",
    "buyDate": "2026-12-08",
+   "sellDate": "2026-12-09",
    "buyPrice": 9.49,
-   "cost": 9.49,
+   "sellPrice": 9.19,
+   "reason": "断板",
+   "pnlPct": -3.16,
+   "heldDays": 1,
    "shares": 45300,
-   "highWater": 9.77,
-   "signalDate": "2026-12-07",
+   "pnlAmt": -13590.0,
    "auto": true
   }
- ],
- "pending": [],
- "closed": []
+ ]
 }
