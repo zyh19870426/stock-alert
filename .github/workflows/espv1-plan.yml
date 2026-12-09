@@ -10,6 +10,14 @@ name: espv1-plan
 #     未到 18:40 跳过 / 今天收盘后已成功复算跳过 / 今天试了 3 次仍无当日数据跳过。
 #     无论 GitHub 把哪一次推迟到几点，当天总有一次落在 18:40 之后。
 #
+# ★2026-12-09 再改：每小时 1 次 → 每 5 分钟 1 次。
+#   实测（espv1-plan 最近 100 条 run）：schedule 每天只真正执行 1~2 次，
+#   丢弃率 92~96%，且时点随机（02:51 / 02:56 / 09:58 / 06:26 / 15:41）。
+#   即"每小时 1 次"名义 24 次机会、真实只有 1~2 次落地，CV4 就因此整天没等到窗口后那次。
+#   把机会数从 24 提到 288，命中率线性放大；重复触发由 gate 挡掉（成功后即判 false），
+#   且 concurrency 已设 cancel-in-progress:false，不会互相取消。公共仓库 Actions 不计费。
+#   闸门跳过的 run 只花 checkout+setup(约 30 秒)，不跑取数，成本可忽略。
+#
 # 口径不变：
 #   espv1-signal.yml = 兜底事实层（Node，自己承认 zbMa 差 3~7pp，只给参考值）
 #   espv1-plan.yml   = 主口径（Python espv1_independent.py，闸门/选股/止损线与实盘逐位对齐）
@@ -21,7 +29,7 @@ name: espv1-plan
 
 on:
   schedule:
-    - cron: '17 * * * *'      # 每小时第 17 分（避开整点拥堵），是否真跑由 gate 决定
+    - cron: '2-59/5 * * * *'   # ★每 5 分钟（:02 :07 … :57）。理由见下，是否真跑由 gate 决定
   workflow_dispatch:          # 手动触发 = 强制复算
 
 permissions:

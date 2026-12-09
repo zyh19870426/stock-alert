@@ -22,7 +22,7 @@ name: cv4-plan
 
 on:
   schedule:
-    - cron: '47 * * * *'      # 每小时第 47 分（与 espv1 的 :17 错开），是否真跑由 gate 决定
+    - cron: '3-59/5 * * * *'   # ★每 5 分钟（:03 :08 … :58，与 espv1 的 :02 错开）；理由同 espv1-plan.yml 顶部注释
   workflow_dispatch:          # 手动触发 = 强制复算
 
 permissions:
