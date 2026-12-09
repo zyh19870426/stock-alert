@@ -1,0 +1,207 @@
+# -*- coding: utf-8 -*-
+"""板块温度·云端日更（GitHub Actions 专用，不依赖本地电脑）。
+
+链路：BaoStock 公开 ETF 前复权日线 → sector_core 五因子扩展分位 → sector-fng-data.json
+      → 提交到 zyh19870426/stock-alert → 页面运行时三源取最新。
+
+★ 算法零改动：全部计算在 sector_core.py，与本地分析版逐字一致（已对拍）。
+★ 无未来函数：expanding_pct 只吃截至当天的样本，不补造历史。
+★ 数据异常显式报错（红灯），不静默放行。
+
+用法：
+  python sector_daily.py            # 正常跑；失败退出码非 0
+  python sector_daily.py --dry      # 只打印，不写文件
+"""
+import argparse
+import datetime
+import json
+import os
+import sys
+from pathlib import Path
+
+import baostock as bs
+
+import sector_core as core
+
+BASE = Path(__file__).resolve().parent
+OUT_FILE = BASE / "sector-fng-data.json"
+HS300_CACHE = BASE / "hs300_long.json"
+
+DATA_START = "2018-01-01"     # 取数起点：给 expanding 分位足够历史
+PAGE_START = "2021-12-09"     # 页面展示起点（5 年）
+MIN_BARS = 700                # ETF 有效历史下限
+MIN_HS_BARS = 2000            # 沪深300 有效历史下限
+
+
+def bj_now():
+    return datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def login():
+    lg = bs.login()
+    if lg.error_code != "0":
+        raise RuntimeError("BaoStock登录失败：%s" % lg.error_msg)
+
+
+def fetch_etf(name, code, as_of):
+    """BaoStock adjustflag=2 前复权；对齐本地分析版的行格式
+    [date, open, volume(股), low, close, amount(元)]。"""
+    bs_code = ("sh." if code.startswith("sh") else "sz.") + code[2:]
+    rs = bs.query_history_k_data_plus(
+        bs_code, "date,open,high,low,close,volume,amount",
+        start_date=DATA_START, end_date=as_of,
+        frequency="d", adjustflag="2",
+    )
+    if rs.error_code != "0":
+        raise RuntimeError("行情获取失败：%s %s %s" % (name, code, rs.error_msg))
+    rows = []
+    while rs.next():
+        row = rs.get_row_data()
+        if len(row) < 7 or not row[4] or float(row[4]) <= 0:
+            continue
+        rows.append([
+            row[0], float(row[1]), float(row[5]), float(row[3]),
+            float(row[4]), float(row[6]) / 100.0,
+        ])
+    if len(rows) < MIN_BARS:
+        raise RuntimeError("有效历史不足：%s %s，仅%d条" % (name, code, len(rows)))
+    return rows
+
+
+def fetch_hs300(as_of):
+    rs = bs.query_history_k_data_plus(
+        "sh.000300", "date,close", start_date=DATA_START, end_date=as_of,
+        frequency="d", adjustflag="2",
+    )
+    if rs.error_code != "0":
+        raise RuntimeError("沪深300获取失败：%s" % rs.error_msg)
+    rows = []
+    while rs.next():
+        row = rs.get_row_data()
+        if row[1]:
+            rows.append({"date": row[0], "close": float(row[1])})
+    if len(rows) < MIN_HS_BARS:
+        raise RuntimeError("沪深300历史不足：仅%d条" % len(rows))
+    return rows
+
+
+def is_trading_day(day):
+    rs = bs.query_trade_dates(start_date=day, end_date=day)
+    if rs.error_code != "0":
+        raise RuntimeError("交易日历查询失败：%s" % rs.error_msg)
+    while rs.next():
+        row = rs.get_row_data()
+        return row[1] == "1"
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry", action="store_true", help="只计算不写文件")
+    args = ap.parse_args()
+
+    now = bj_now()
+    today = now.strftime("%Y-%m-%d")
+    log("北京时间 %s（%s）" % (now.strftime("%Y-%m-%d %H:%M:%S"), today))
+
+    login()
+    try:
+        trading = is_trading_day(today)
+
+        # 数据日：以沪深300最新一根K线为准（比「今天」更可靠，遇停市/延迟不误判）
+        hs_rows = fetch_hs300(today)
+        as_of = hs_rows[-1]["date"]
+        log("交易日=%s  数据日=%s  沪深300 %d 根" % (trading, as_of, len(hs_rows)))
+
+        if trading and as_of != today and now.strftime("%H:%M") >= "15:05":
+            raise RuntimeError(
+                "数据源未更新：今天是交易日且已收盘，但沪深300最新只有 %s（应为 %s）" % (as_of, today)
+            )
+
+        hs_dates = [r["date"] for r in hs_rows]
+        hs_map = {r["date"]: r["close"] for r in hs_rows}
+
+        compact = {
+            "meta": {
+                "as_of": as_of,
+                "built_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+                "source": "BaoStock公开ETF及沪深300前复权日线",
+                "method": "五项扩展历史分位等权合成，直接作为0-100原始温度；主展示使用5日平滑温度；每天仅使用当天及以前数据",
+                "warmup": core.WARMUP,
+                "smooth_window": 5,
+                "legacy_method": "旧版曾对合成分再次做扩展历史分位，已停用并保留为legacy_score供对照",
+                "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.FACTOR_META],
+            },
+            "sectors": {},
+        }
+
+        stale = []
+        for name, spec in core.SECTORS.items():
+            code, category, etf_name, note = spec
+            rows = fetch_etf(name, code, as_of)
+            last_date = rows[-1][0]
+            if last_date != as_of:
+                gap = (datetime.date.fromisoformat(as_of) - datetime.date.fromisoformat(last_date)).days
+                stale.append((name, code, last_date, gap))
+                if gap > 5:
+                    raise RuntimeError("行情严重滞后：%s %s 最新 %s，落后 %d 天" % (name, code, last_date, gap))
+
+            result = core.calculate_sector(rows, hs_dates, hs_map)
+            idx = [i for i, d in enumerate(result["dates"]) if d >= PAGE_START and result["score"][i] is not None]
+            item = {"code": code, "category": category, "etf_name": etf_name, "note": note}
+            item["dates"] = [result["dates"][i] for i in idx]
+            for key in ("score", "smooth5", "close"):
+                item[key] = [round(result[key][i], 4) for i in idx]
+            item["factors"] = {
+                k: [round(result["factors"][k][i], 4) for i in idx] for k in result["factors"]
+            }
+            compact["sectors"][name] = item
+            log("%-6s %-8s 平滑%5.1f 原始%5.1f %s  点%d" % (
+                name, code, result["smooth5"][-1], result["score"][-1],
+                core.zone(result["smooth5"][-1]), len(idx)))
+    finally:
+        bs.logout()
+
+    if stale:
+        for name, code, last_date, gap in stale:
+            log("::warning::%s %s 最新行情 %s 落后数据日 %d 天（可能停牌）" % (name, code, last_date, gap))
+
+    # 新鲜度：不允许倒退，不允许比上一次存档更旧
+    if OUT_FILE.exists():
+        try:
+            old = json.loads(OUT_FILE.read_text(encoding="utf-8"))
+            old_as_of = (old.get("meta") or {}).get("as_of")
+            if old_as_of and as_of < old_as_of:
+                raise RuntimeError("数据倒退：本次 %s 早于已有存档 %s" % (as_of, old_as_of))
+            if old_as_of == as_of:
+                old_body = json.dumps(old.get("sectors") or {}, sort_keys=True)
+                new_body = json.dumps(compact["sectors"], sort_keys=True)
+                if old_body == new_body:
+                    log("数据日 %s 内容无变化 → 不重写文件（幂等）" % as_of)
+                    return
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            log("旧存档读取失败（忽略）：%s" % exc)
+
+    text = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    if args.dry:
+        log("DRY：%d 字节，%d 板块" % (len(text.encode("utf-8")), len(compact["sectors"])))
+        return
+
+    tmp = OUT_FILE.with_suffix(".json.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(str(tmp), str(OUT_FILE))
+    log("已写入 %s（%d 字节，数据日 %s）" % (OUT_FILE.name, OUT_FILE.stat().st_size, as_of))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print("::error::板块温度构建失败：%s" % exc, flush=True)
+        sys.exit(1)

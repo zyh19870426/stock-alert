@@ -1,0 +1,92 @@
+name: sector-fng-daily
+
+# 板块冷热温度计 · 云端日更（2026-12-09 新增）
+#
+# 为什么需要：此前 sector-fng/index.html 的数据是**发布时的静态快照**（内嵌 const DATA），
+# 页面不发请求，云端也没有构建链路 ⇒ 必须有人在自己电脑上重跑生成脚本再发布，否则永远停在旧日期。
+#
+# 现在：每个交易日收盘后由云端重算 35 个板块 + 沪深300 的前复权日线，
+# 复刻「五因子扩展历史分位」算法（sector_core.py，与本地分析版逐字一致），
+# 产出 sector-fng-data.json 提交到本仓库；页面运行时从
+#   同域 / raw.githubusercontent@main / cdn.jsdelivr@main
+# 三源取 as_of 最大者覆盖内嵌快照 ⇒ 云端出数即生效，不需要重新发布站点，也不依赖任何人开电脑。
+#
+# ★ 无未来函数：expanding_pct 每天只吃截至当天的样本，不补造历史。
+# ★ 数据异常显式报错：今天是交易日且已收盘、但沪深300最新K线不是今天 ⇒ 直接 exit 1 报红，
+#   不会把"没更新"当成"今天没波动"静默放行。
+# ★ 幂等：同一天重复跑，数据无变化则不提交（节假日/调度延迟重复触发都安全）。
+#
+# cron 用 UTC：北京 16:10 = UTC 8:10。本仓 schedule 实测会延迟数小时，
+# 所以设三条通道（16:10 / 19:10 / 22:10 北京），任一被调度到即可出数。
+on:
+  schedule:
+    - cron: '10 8 * * 1-5'
+    - cron: '10 11 * * 1-5'
+    - cron: '10 14 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sector-fng-daily
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install baostock
+        run: pip install --quiet baostock
+
+      - name: Build sector temperatures
+        run: python sector_daily.py
+
+      - name: Commit data
+        run: |
+          git add sector-fng-data.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: update sector fear&greed data [skip ci]"
+            # 与 monitor / fng 并发推送时用 merge -X ours：冲突文件取本次刚构建的结果
+            ok=0
+            for i in 1 2 3; do
+              if git push; then ok=1; break; fi
+              echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+              git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+              sleep $((i * 5))
+            done
+            if [ "$ok" != "1" ]; then
+              echo "::error::连续 3 次推送失败，板块温度数据未上云"
+              exit 1
+            fi
+            echo "push OK（第 $i 次尝试）"
+          else
+            echo "数据无变化（幂等）"
+          fi
+
+      # 页面 jsDelivr 兜底源带 @main 长缓存，提交后主动清一次
+      - name: Purge jsDelivr cache
+        run: |
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/sector-fng-data.json" || true
+          echo purged
+
+      # 失败要让人知道，而不是安静停更（用户明确要求「不依赖我的电脑」，那就不能靠人去看页面）
+      - name: Notify failure
+        if: failure()
+        env:
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+        run: |
+          [ -z "$WECOM_WEBHOOK" ] && echo "无 WECOM_WEBHOOK，跳过" && exit 0
+          curl -sS --max-time 20 -H 'Content-Type: application/json' \
+            -d "{\"msgtype\":\"markdown\",\"markdown\":{\"content\":\"**板块温度日更失败**\n运行：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\n请检查 BaoStock 是否可用 / 数据是否滞后。\"}}" \
+            "$WECOM_WEBHOOK" || true
