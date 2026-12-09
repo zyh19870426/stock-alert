@@ -62,7 +62,11 @@ jobs:
       - name: Build 国家队 (nt-data.json / nt-daily.json)
         run: node build-nt-data.js
 
+      # ★2026-12-09：加 if: always()。国家队份额构建失败时不再连坐——
+      # 两者数据源完全无关（一个是交易所份额、一个是中证指数+债基净值），
+      # 原先 skipped 会让股债跟着停更（12-05~12-09 就是这样一起停在 12-04）。
       - name: Build 股债相对强弱 (tr-bond-data.json)
+        if: always()
         run: node tr-bond-build.js
 
       # ★2026-11-28 根治新增：存档新鲜度硬校验。

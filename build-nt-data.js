@@ -130,6 +130,20 @@ async function sseShareMap(dateStr) {
   }
   return map;
 }
+/* ★2026-12-09 新增：探上交所「最新已披露日」。
+ * 背景：ETF 日频份额是 T 日盘后披露（实际常到次日才出），而本脚本原先硬用
+ * 「行情日=今天」去拉份额表 ⇒ 空表 ⇒ throw ⇒ 整条 workflow 失败。
+ * 实测 12-07/12-08/12-09 连续 5 次 failure，nt-daily 与 tr-bond 双双停在 12-04。
+ * 与 nt-trend-sync.js 的 sseLatest() 同口径（不带 STAT_DATE 取第一条的 STAT_DATE）。 */
+async function sseLatestDate() {
+  const url = 'https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L' +
+    '&isPagination=true&pageHelp.pageSize=1&pageHelp.pageNo=1' +
+    '&pageHelp.beginPage=1&pageHelp.cacheSize=1&pageHelp.endPage=1';
+  const j = await jget(url, 15000, 'http://www.sse.com.cn/');
+  const row = (j.pageHelp && j.pageHelp.data || [])[0];
+  const d = row && row.STAT_DATE;
+  return d ? String(d).slice(0, 10) : null;
+}
 async function szseShare(code) {
   const url = 'http://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945' +
     '&TABKEY=tab1&PAGENO=1&txtQueryKeyAndJC=' + code;
@@ -235,19 +249,58 @@ const dstr = ts => { const d = new Date(ts); return d.getFullYear() + '-' + Stri
        沪市走上交所 commonQuery（支持历史 STAT_DATE），深市走深交所 1945（仅最新日），
        价格走 qt.gtimg.cn（一次拿全 10 只）。份额单位统一=亿份，规模(元)=份额×价×1e8。 */
   log('B. ETF 当日快照 (交易所官方份额 + qt 价)');
-  /* 1) 价格：qt 一次拿全 10 只 */
+  /* 0) 数据日对齐上交所最新披露日（★2026-12-09 修「国家队/股债数据停在 12-04」）
+     上交所 ETF 份额 T 日盘后披露、常到次日才出；cron 落在北京 19:xx 时当天基本拿不到。
+     旧逻辑硬用「行情日=今天」拉表 ⇒ 空表 ⇒ throw ⇒ workflow 失败、后面股债构建被 skipped。
+     这里改成：先探最新已披露日，只允许往回调（绝不取未来日）；探测失败则按原 dataDay 继续。 */
+  try {
+    const rep = await sseLatestDate();
+    if (rep && rep < dataDay) {
+      log('   ⚠ 上交所 ' + dataDay + ' 份额尚未披露，回退到最新披露日 ' + rep);
+      dataDay = rep;
+    } else if (rep && rep > dataDay) {
+      log('   ⚠ 上交所披露日 ' + rep + ' 超前行情日 ' + dataDay + '，按行情日采样');
+    } else if (rep) {
+      log('   上交所披露日 ' + rep + ' = 采样日');
+    }
+  } catch (e) {
+    log('   ⚠ 最新披露日探测失败（' + e.message + '），按行情日 ' + dataDay + ' 继续');
+  }
+  /* 1) 价格：采样日就是今天 → qt 现价（收盘后即当日收盘价）；
+        采样日回退到往期 → 必须取该日收盘价，否则「披露日份额 × 今天价格」会算错规模与净申赎金额。 */
   const px = {};
-  const q = NT_ETFS.map(e => (e.mkt ? 'sh' : 'sz') + e.code).join(',');
-  const qr = await get('https://qt.gtimg.cn/q=' + q, 10000, 'https://qt.gtimg.cn/');
-  const re = /v_(s[hz]\d+)="([^"]*)"/g; let m;
-  while ((m = re.exec(qr.body))) {
-    const p = +m[2].split('~')[3];
-    if (p > 0) px[m[1].slice(2)] = p;
+  if (dataDay === todayStr) {
+    const q = NT_ETFS.map(e => (e.mkt ? 'sh' : 'sz') + e.code).join(',');
+    const qr = await get('https://qt.gtimg.cn/q=' + q, 10000, 'https://qt.gtimg.cn/');
+    const re = /v_(s[hz]\d+)="([^"]*)"/g; let m;
+    while ((m = re.exec(qr.body))) {
+      const p = +m[2].split('~')[3];
+      if (p > 0) px[m[1].slice(2)] = p;
+    }
+    if (Object.keys(px).length < NT_ETFS.length * 0.6) {
+      throw new Error('qt 报价仅 ' + Object.keys(px).length + '/' + NT_ETFS.length + ' 只，拒绝写份额（无法算规模）');
+    }
+    log('   qt 报价 ' + Object.keys(px).length + '/' + NT_ETFS.length + ' 只');
+  } else {
+    const KS = require('./kline-source.js');
+    const got = await mapLimit(NT_ETFS, 4, async e => {
+      const sym = (e.mkt ? 'sh' : 'sz') + e.code;
+      try {
+        const j = await KS.fetchKlineJson(sym, 10);
+        const rows = (j.data[sym] && j.data[sym].day) || [];
+        const hit = rows.filter(r => String(r[0]).slice(0, 10) <= dataDay).pop();
+        if (!hit) return { code: e.code, px: 0, why: '无K线' };
+        if (String(hit[0]).slice(0, 10) !== dataDay) return { code: e.code, px: 0, why: '末日=' + String(hit[0]).slice(0, 10) };
+        return { code: e.code, px: Number(hit[2]) }; /* 腾讯序 [date,open,close,high,low,vol] */
+      } catch (err) { return { code: e.code, px: 0, why: err.message }; }
+    });
+    got.forEach(g => { if (g.px > 0) px[g.code] = g.px; });
+    const bad = got.filter(g => !(g.px > 0)).map(g => g.code + ':' + (g.why || '0')).join(' ');
+    if (Object.keys(px).length < NT_ETFS.length * 0.6) {
+      throw new Error('历史收盘价仅 ' + Object.keys(px).length + '/' + NT_ETFS.length + ' 只（' + dataDay + '），拒绝写份额' + (bad ? '：' + bad : ''));
+    }
+    log('   历史收盘价（' + dataDay + '）' + Object.keys(px).length + '/' + NT_ETFS.length + ' 只' + (bad ? ' ⚠ ' + bad : ''));
   }
-  if (Object.keys(px).length < NT_ETFS.length * 0.6) {
-    throw new Error('qt 报价仅 ' + Object.keys(px).length + '/' + NT_ETFS.length + ' 只，拒绝写份额（无法算规模）');
-  }
-  log('   qt 报价 ' + Object.keys(px).length + '/' + NT_ETFS.length + ' 只');
   /* 2) 份额：沪市一次拿 SSE 全表，深市逐只查 SZSE（仅 2 只） */
   const shCodes = NT_ETFS.filter(e => e.mkt === 1).map(e => e.code);
   const sseMap = await sseShareMap(dataDay);
