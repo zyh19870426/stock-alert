@@ -45,6 +45,11 @@ jobs:
       - name: 闸门（今天是否已出数 / 是否已过收盘）
         id: gate
         run: |
+          # 手动触发 = 人为要求重算（算法/口径改过之后必须能强制出数），绕过节流
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "手动触发 → 强制运行"
+            echo "run=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           H=$(TZ=Asia/Shanghai date +%H); H=$((10#$H))   # 去掉前导零，避免 08 被当八进制
           TODAY=$(TZ=Asia/Shanghai date +%F)
           echo "北京 $H 点，日期 $TODAY"
