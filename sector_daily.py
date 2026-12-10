@@ -29,6 +29,10 @@ HS300_CACHE = BASE / "hs300_long.json"
 
 DATA_START = "2018-01-01"     # 取数起点：给 expanding 分位足够历史
 PAGE_DAYS = 900               # 页面展示窗口：最长看 2 年，留 2.5 年缓冲
+# ★口径版本号：as_of 只表示"数据到哪天"，同一天可能因为改算法出现不同数值。
+#   页面取多源时靠 (as_of, model) 双键比较，否则先到的旧算法数据会挡住后到的新算法数据
+#   （实测 jsDelivr @main 缓存 12h，新旧口径同日期并存）。改算法必须递增这个号。
+MODEL_REV = "v03-split-repair-amount"
 # ★2026-12-10：原来固定从 2021-12-09 起（5 年 ≈ 2.9MB），页面周期选项最长只到 2 年，
 #   多出来的历史纯属拖慢取数：墙内只能靠镜像（gh-proxy）转发，实测 2.9MB 要 18 秒，
 #   窗口收到 2.5 年后约 0.9MB，同一个镜像 5~7 秒就能拿到。
@@ -131,6 +135,7 @@ def main():
         compact = {
             "meta": {
                 "as_of": as_of,
+                "model": MODEL_REV,
                 "built_at": now.strftime("%Y-%m-%d %H:%M:%S"),
                 "source": "BaoStock公开ETF及沪深300前复权日线",
                 "method": "五项扩展历史分位等权合成，直接作为0-100原始温度；主展示使用5日平滑温度；每天仅使用当天及以前数据",
