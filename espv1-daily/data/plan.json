@@ -1,8 +1,8 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-10T20:32:49+08:00",
- "elapsedSec": 940.2,
+ "generatedAt": "2026-12-10T20:53:12+08:00",
+ "elapsedSec": 881.3,
  "dataDate": "2026-12-10",
  "targetDate": "2026-12-11",
  "today": "2026-12-10",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-10 20:32:48",
+  "bjNow": "2026-12-10 20:53:11",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -78,27 +78,6 @@
    "maxHoldDays": 20,
    "overdue": false,
    "source": "ledger"
-  },
-  {
-   "code": "603112",
-   "sym": "sh603112",
-   "name": "华翔股份",
-   "shares": 24100,
-   "cost": 17.8,
-   "costC": 1780,
-   "highWater": 19.18,
-   "highWaterC": 1918,
-   "entryDate": "2026-12-08",
-   "heldDays": 3,
-   "sellable": true,
-   "stop": 14.24,
-   "stopC": 1424,
-   "trail": 15.34,
-   "trailC": 1534,
-   "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
   }
  ],
  "ledger": {
@@ -118,11 +97,23 @@
     "shares": 45300,
     "pnlAmt": -13590.0,
     "auto": true
+   },
+   {
+    "code": "603112",
+    "name": "华翔股份",
+    "buyDate": "2026-12-08",
+    "sellDate": "2026-12-09",
+    "buyPrice": 17.8,
+    "sellPrice": 19.92,
+    "reason": "断板",
+    "pnlPct": 11.91,
+    "heldDays": 1,
+    "shares": 24100,
+    "pnlAmt": 51092.0,
+    "auto": true
    }
   ],
-  "events": [
-   "买入 000905 厦门港务：2026-12-10 开盘 8.60 × 50000股"
-  ],
+  "events": [],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
  },
