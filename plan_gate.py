@@ -66,6 +66,8 @@ def main():
     ap.add_argument("--kind", required=True, choices=sorted(KINDS))
     ap.add_argument("--force", action="store_true", help="忽略时点/已生成判断，强制复算")
     ap.add_argument("--stamp", action="store_true", help="记录本次尝试（复算成功后调用）")
+    ap.add_argument("--decide", action="store_true",
+                    help="只往 stdout 打一行 RUN / SKIP（供寄生兜底 workflow 判断），不写 GITHUB_OUTPUT")
     args = ap.parse_args()
 
     cfg = KINDS[args.kind]
@@ -108,6 +110,11 @@ def main():
                              % (j.get("dataDate"), j.get("generatedAt"))
 
     run = reason is None
+    # ★2026-12-10：新增 --decide。寄生兜底 workflow（sector-fng.yml 末尾）用它决定要不要跑，
+    #   必须只输出一行 RUN/SKIP，不能污染 GITHUB_OUTPUT（那里只有 espv1-plan 主 job 用）。
+    if args.decide:
+        print("RUN" if run else "SKIP")
+        return 0
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as f:
