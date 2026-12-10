@@ -35,7 +35,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # 30 → 45：末尾寄生了 ESP-V1 兜底复算（约 16 分钟）
     steps:
       - uses: actions/checkout@v4
 
@@ -89,3 +89,43 @@ jobs:
           curl -sS --max-time 20 -H 'Content-Type: application/json' \
             -d "{\"msgtype\":\"markdown\",\"markdown\":{\"content\":\"**板块温度日更失败**\n运行：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\n请检查 BaoStock 是否可用 / 数据是否滞后。\"}}" \
             "$WECOM_WEBHOOK" || true
+
+      # ══════════════════════════════════════════════════════════════════════
+      # ESP-V1 收盘清单兜底（寄生，2026-12-10 新增）
+      #
+      # 为什么寄生：本仓 schedule 系统性丢单 —— espv1-plan 实测每天只执行 1 次且时间飘
+      #   （12-05 18:56Z / 12-06 18:51Z / 12-08 01:58Z / 12-09 07:41Z / 12-10 02:53Z）。
+      #   12-10 全天唯一那次落在北京 10:53（盘中），被 gate 按「未到 18:40」跳过 ⇒
+      #   当天收盘后的清单（明日待买）根本没生成，用户看到的就是「明天的待买还没出来」。
+      #   本 workflow 三条 cron 全在北京 16:10 之后（实测被推迟到 23:0x 仍有效），
+      #   这里做「谁跑到谁补」：gate 返回 RUN 才跑，跑完自己提交 ESP 数据并清缓存。
+      # 幂等：同日已成功（stamp.dataDate=今天）时 gate 返回 SKIP，不会重复跑 15 分钟。
+      # ══════════════════════════════════════════════════════════════════════
+      - name: ESP-V1 清单兜底（寄生）
+        if: always()
+        continue-on-error: true
+        env:
+          TZ: Asia/Shanghai
+        run: |
+          set -o pipefail
+          python plan_gate.py --kind espv1 --decide > /tmp/esp_decide.txt 2>&1 || true
+          cat /tmp/esp_decide.txt
+          if ! grep -qx 'RUN' /tmp/esp_decide.txt; then echo "-> 跳过（今日已复算或未到 18:40 窗口）"; exit 0; fi
+          echo "-> 兜底复算：主 workflow 今天没跑到收盘后"
+          python espv1_independent.py 2>&1 | tail -30
+          python assert-plan.py
+          python plan_gate.py --kind espv1 --stamp
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json; do
+            [ -f "$f" ] && git add -f "$f"
+          done
+          if git diff --cached --quiet; then echo "ESP 数据无变化"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: espv1 plan (parasitic fallback) $(date +%F) [skip ci]"
+          for i in 1 2 3; do
+            git push && break
+            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+            sleep $((i*5))
+          done
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/plan.json" || true
+          echo "ESP 兜底完成"
