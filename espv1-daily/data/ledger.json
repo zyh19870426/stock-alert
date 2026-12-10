@@ -3,17 +3,6 @@
  "asOf": "2026-12-10",
  "positions": [
   {
-   "code": "603112",
-   "name": "华翔股份",
-   "buyDate": "2026-12-08",
-   "buyPrice": 17.8,
-   "cost": 17.8,
-   "shares": 24100,
-   "highWater": 19.18,
-   "signalDate": "2026-12-07",
-   "auto": true
-  },
-  {
    "code": "000905",
    "name": "厦门港务",
    "buyDate": "2026-12-10",
@@ -39,6 +28,20 @@
    "heldDays": 1,
    "shares": 45300,
    "pnlAmt": -13590.0,
+   "auto": true
+  },
+  {
+   "code": "603112",
+   "name": "华翔股份",
+   "buyDate": "2026-12-08",
+   "sellDate": "2026-12-09",
+   "buyPrice": 17.8,
+   "sellPrice": 19.92,
+   "reason": "断板",
+   "pnlPct": 11.91,
+   "heldDays": 1,
+   "shares": 24100,
+   "pnlAmt": 51092.0,
    "auto": true
   }
  ]

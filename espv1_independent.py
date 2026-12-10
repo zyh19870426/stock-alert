@@ -772,6 +772,10 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
             if high_c > hw_c:
                 hw_c = high_c
                 r["highWater"] = round(hw_c / 100.0, 2)
+                # ★2026-12-10 修：高水位必须写回账本。原先只更新局部 hw_c 与输出 r，
+                #   p["highWater"] 永远停在买入日的最高价 ⇒ 次日回撤线一成不变，
+                #   持仓涨上去后的回撤保护形同虚设（华翔 12-08 高 19.18、12-09 高 21.00 未写入）。
+                p["highWater"] = round(hw_c / 100.0, 2)
             trail_c = jsround(hw_before * (1 - P["trailPct"] / 100.0))
             r["trail"] = round(trail_c / 100.0, 2)
             prev_c = s["c"][ti - 1] if ti >= 1 and s["has"][ti - 1] else 0
@@ -798,18 +802,25 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
                     reason, sell_c = "止损", stop_c
                 elif low_c and trail_c and low_c <= trail_c:
                     reason, sell_c = "回撤", trail_c
-                elif P.get("trailIntraday") and high_c > hw_before and trail_c > 0:
+                # ★2026-12-10 修：原写法把「⑥断板 ⑦到期」接在上面的 elif 链末尾，一旦当日创新高
+                #   （high_c > hw_before）就命中 trailIntraday 那一档，即使没跌破回落线也会
+                #   **短路掉**⑥⑦ —— 结果「当天创过新高的票永远不判断板/到期」。
+                #   实测：华翔股份 603112 持有 12-08→12-09（收 19.92、涨停 21.10）本该断板卖出，
+                #   因 12-09 最高 21.00 创新高被吞，账本不卖、页面按实时行情却判卖 → 两边打架。
+                #   改法：⑤ 只负责「跌破回落线」，不命中必须继续判⑥⑦（本体顺序不变）。
+                if reason == "" and P.get("trailIntraday") and high_c > hw_before and trail_c > 0:
                     trail1_c = jsround(high_c * (1 - P["trailPct"] / 100.0))
                     if low_c and low_c <= trail1_c and trail1_c > trail_c:
                         reason, sell_c = "回撤", trail1_c
-                elif held_days >= 1 and lu_c > 0 and abs(close_c - lu_c) <= 5:
-                    r["state"] = "sealed"
-                elif held_days >= 1 and lu_c > 0 and close_c < lu_c:
-                    reason, sell_c = "断板", close_c
-                elif held_days >= P["maxHoldDays"]:
-                    reason, sell_c = "到期", close_c
-                else:
-                    r["state"] = "hold" if held_days >= 1 else "new"
+                if reason == "":
+                    if held_days >= 1 and lu_c > 0 and abs(close_c - lu_c) <= 5:
+                        r["state"] = "sealed"          # 收盘封板 → 继续持有
+                    elif held_days >= 1 and lu_c > 0 and close_c < lu_c:
+                        reason, sell_c = "断板", close_c
+                    elif held_days >= P["maxHoldDays"]:
+                        reason, sell_c = "到期", close_c
+                    else:
+                        r["state"] = "hold" if held_days >= 1 else "new"
             else:
                 r["state"] = "limitdown"
                 events.append("%s %s 收盘跌停封死（%.2f），今日卖不出，顺延下一交易日"
