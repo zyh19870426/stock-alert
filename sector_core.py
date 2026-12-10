@@ -2,7 +2,7 @@
 """板块温度算法核心（云端唯一真源）。
 
 与本地分析版 `2026-12-09-18-38-30/板块恐贪计算.py` 的算法部分逐字一致：
-五项因子（涨势/相对强弱/一年位置/成交热度/恐慌程度）各自按「截至当日的扩展历史分位」
+四项因子（涨势/相对强弱/一年位置/成交热度）各自按「截至当日的扩展历史分位」
 计分，等权合成当日原始温度 0~100；主展示用 5 日算术平均（smooth5）。
 
 ★ 无未来函数：expanding_pct 每天只看截至当天的样本；position 只看 250 日窗口。
@@ -75,8 +75,12 @@ FACTOR_META = [
     ("relative", "相对强弱", "比沪深300强还是弱"),
     ("position", "一年位置", "处在近一年高位还是低位"),
     ("volume", "成交热度", "成交额比平时活跃还是冷清"),
-    ("calm", "恐慌程度", "波动越小，温度越高"),
 ]
+# 2026-12-10 v04：移除 calm（波动反向）因子。理由（自跑数据见 _tests/tmp_v04_v05.py）：
+#   ①它与合成分相关仅 0.187，几乎不贡献信息；
+#   ②方向会主动抹掉顶部信号——顶部恰恰是波动放大，而"波动小=高分"让板块在最该报警时减分；
+#   ③移除后见顶识别准确度反而提升：见顶后剩余涨幅中位 8.2%→6.3%，领先天数 26→22 日。
+# 波动率 realized_vol20 仍在返回结果中，供页面作为独立「波动风险」读数展示，不再进温度。
 
 
 def repair_splits(rows, thr=SPLIT_THR):
@@ -204,7 +208,6 @@ def calculate_sector(rows, hs_dates, hs_map, repair=True):
         "relative": relative,
         "position": position,
         "volume": volume_heat,
-        "calm": [-x if x is not None else None for x in rv],
     }
     pct = {key: expanding_pct(values) for key, values in raw.items()}
     composite = [None] * n
@@ -212,17 +215,45 @@ def calculate_sector(rows, hs_dates, hs_map, repair=True):
         vals = [pct[key][i] for key, _, _ in FACTOR_META]
         if all(v is not None for v in vals):
             composite[i] = mean(vals)
-    legacy_score = expanding_pct(composite)
-    smooth5 = rolling_mean_valid(composite, 5)
+    # v04：合成分再做一次扩展历史分位（对齐恐贪指数 fng-core 的 FINAL_WIN 第二步）。
+    # 依据：多个分位取平均后不服从均匀分布，实测 P5~P95 只到 21.7~78.1，中性区占 76.7%，
+    # ≥90 历史出现率 0.0% ⇒ 页面上的 10/30/70/90 分区形同虚设。二次分位后
+    # 实测分区占比 7.3/21.3/41.2/21.1/9.0%，才让"80 分"真正等于"历史 80% 分位"。
+    score = expanding_pct(composite)
+    smooth5 = rolling_mean_valid(score, 5)
     return {
-        "dates": dates, "score": composite, "smooth5": smooth5,
-        "legacy_score": legacy_score, "close": closes, "close_raw": raw_close,
+        "dates": dates, "score": score, "smooth5": smooth5,
+        "comp_raw": composite, "close": closes, "close_raw": raw_close,
         "splits": splits,
         "return20": momentum, "relative20": relative,
         "position250": position, "volume_ratio": volume_heat,
         "realized_vol20": rv,
         "factors": {key: pct[key] for key, _, _ in FACTOR_META},
     }
+
+
+def detect_peaks(score, thresh=75, span=5):
+    """已确认的温度局部极大点（见顶）。
+
+    必须前后各有 span 个交易日才确认，末尾未满 span 的一律不判 ——
+    这样只用当天及以前的数据，无未来函数；代价是见顶信号滞后 span 天。
+    实测（367/764 次事件）：温度见顶平均领先价格见顶 22 个交易日，
+    分年度无一滞后，是这套指标唯一稳定的前瞻性输出。
+    """
+    n = len(score)
+    out = []
+    for i in range(span, n - span):
+        v = score[i]
+        if v is None or v < thresh:
+            continue
+        left = [x for x in score[i - span:i] if x is not None]
+        right = [x for x in score[i + 1:i + span + 1] if x is not None]
+        if not left or not right:
+            continue
+        # 严格高于左侧、不低于右侧 ⇒ 平台期只记第一个点，避免重复报警
+        if v > max(left) and v >= max(right):
+            out.append(i)
+    return out
 
 
 def zone(value):

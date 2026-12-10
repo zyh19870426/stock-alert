@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """板块温度·云端日更（GitHub Actions 专用，不依赖本地电脑）。
 
-链路：BaoStock 公开 ETF 前复权日线 → sector_core 五因子扩展分位 → sector-fng-data.json
+链路：BaoStock 公开 ETF 前复权日线 → sector_core 四因子+二次分位 → sector-fng-data.json
       → 提交到 zyh19870426/stock-alert → 页面运行时三源取最新。
 
 ★ 算法零改动：全部计算在 sector_core.py，与本地分析版逐字一致（已对拍）。
@@ -32,7 +32,7 @@ PAGE_DAYS = 900               # 页面展示窗口：最长看 2 年，留 2.5 �
 # ★口径版本号：as_of 只表示"数据到哪天"，同一天可能因为改算法出现不同数值。
 #   页面取多源时靠 (as_of, model) 双键比较，否则先到的旧算法数据会挡住后到的新算法数据
 #   （实测 jsDelivr @main 缓存 12h，新旧口径同日期并存）。改算法必须递增这个号。
-MODEL_REV = "v03-split-repair-amount"
+MODEL_REV = "v04-four-factor-refix"
 # ★2026-12-10：原来固定从 2021-12-09 起（5 年 ≈ 2.9MB），页面周期选项最长只到 2 年，
 #   多出来的历史纯属拖慢取数：墙内只能靠镜像（gh-proxy）转发，实测 2.9MB 要 18 秒，
 #   窗口收到 2.5 年后约 0.9MB，同一个镜像 5~7 秒就能拿到。
@@ -138,10 +138,10 @@ def main():
                 "model": MODEL_REV,
                 "built_at": now.strftime("%Y-%m-%d %H:%M:%S"),
                 "source": "BaoStock公开ETF及沪深300前复权日线",
-                "method": "五项扩展历史分位等权合成，直接作为0-100原始温度；主展示使用5日平滑温度；每天仅使用当天及以前数据",
+                "method": "四项因子(涨势/相对强弱/一年位置/成交热度)各取扩展历史分位后等权合成，合成分再做一次扩展历史分位得到0-100温度；主展示使用5日平滑温度；每天仅使用当天及以前数据",
                 "warmup": core.WARMUP,
                 "smooth_window": 5,
-                "legacy_method": "旧版曾对合成分再次做扩展历史分位，已停用并保留为legacy_score供对照",
+                "legacy_method": "v03 为五项因子(含波动反向calm)等权后直接作温度、无二次分位；实测该口径中性区占76.7%、≥90出现率0.0%，分区失真，v04 已改为四因子+二次分位。comp_raw 保留一次合成供对照",
                 "split_repair": {
                     "threshold": core.SPLIT_THR,
                     "note": "ETF份额折算(1拆N/N合1)在行情里是价格突变、前复权处理不了，"
@@ -149,6 +149,16 @@ def main():
                     "total": 0,
                 },
                 "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.FACTOR_META],
+                # 见顶预警的实测依据（v04 口径全历史自跑，页面直接引用，不在前端写死）
+                "peak_lead": {
+                    "threshold": 75,
+                    "median_days": 20,
+                    "share_not_yet_peaked": 0.817,
+                    "remain_gain_median": 4.5,
+                    "n": 1441,
+                    "note": "温度局部见顶(>=75，前后各5日确认)后60个交易日内价格最高点的位置；"
+                            "2020-2026 共7个年度无一出现温度滞后于价格",
+                },
             },
             "sectors": {},
         }
@@ -179,6 +189,21 @@ def main():
             item["factors"] = {
                 k: [round(result["factors"][k][i], 1) for i in idx] for k in result["factors"]
             }
+            # 波动风险：独立读数，不再进温度（v04 已移除 calm 因子）
+            item["vol20"] = [
+                round(result["realized_vol20"][i], 1) if result["realized_vol20"][i] is not None else None
+                for i in idx
+            ]
+            # 见顶预警：最近一次已确认的温度局部极大（≥75，需前后各 5 日，无未来函数）
+            peaks = core.detect_peaks(result["score"])
+            if peaks:
+                pi = peaks[-1]
+                if result["dates"][pi] >= page_start:
+                    item["peak"] = {
+                        "date": result["dates"][pi],
+                        "temp": round(result["score"][pi], 1),
+                        "daysAgo": len(result["dates"]) - 1 - pi,
+                    }
             if result["splits"]:
                 item["splits"] = result["splits"]
                 total_splits += len(result["splits"])
