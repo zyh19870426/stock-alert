@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "asOf": "2026-12-09",
+ "asOf": "2026-12-10",
  "positions": [
   {
    "code": "603112",
@@ -12,20 +12,20 @@
    "highWater": 19.18,
    "signalDate": "2026-12-07",
    "auto": true
-  }
- ],
- "pending": [
+  },
   {
    "code": "000905",
    "name": "厦门港务",
-   "signalDate": "2026-12-09",
    "buyDate": "2026-12-10",
-   "limitUp": 8.46,
-   "prevClose": 7.69,
-   "amtRatio": 6.8976,
-   "amount": 400526738
+   "buyPrice": 8.6,
+   "cost": 8.6,
+   "shares": 50000,
+   "highWater": 8.96,
+   "signalDate": "2026-12-09",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",

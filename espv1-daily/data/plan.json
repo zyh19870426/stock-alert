@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-09T19:36:29+08:00",
- "elapsedSec": 1080.9,
- "dataDate": "2026-12-09",
- "targetDate": "2026-12-10",
- "today": "2026-12-09",
+ "generatedAt": "2026-12-10T20:32:49+08:00",
+ "elapsedSec": 940.2,
+ "dataDate": "2026-12-10",
+ "targetDate": "2026-12-11",
+ "today": "2026-12-10",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-09 19:36:28",
+  "bjNow": "2026-12-10 20:32:48",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4602,
+  "fresh": 4606,
   "fromCache": 0,
-  "failed": 4,
+  "failed": 0,
   "poolTotal": 4606,
-  "failRate": 0.00087,
-  "level": "warn"
+  "failRate": 0.0,
+  "level": "ok"
  },
  "params": {
   "stopLossPct": 20,
@@ -40,59 +40,45 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-09",
-  "paused": false,
-  "zbMa": 0.359063961219367,
-  "premLag": 0.03277125703692775,
+  "date": "2026-12-10",
+  "paused": true,
+  "zbMa": 0.3598843057640758,
+  "premLag": 0.026863290556417833,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.36585365853658536,
-  "boardCount": 55,
-  "regToday": 0.13636363636363635,
+  "zbRateToday": 0.34782608695652173,
+  "boardCount": 61,
+  "regToday": 0.2545454545454545,
   "regThr": 0.25,
-  "regHit": false
+  "regHit": true
  },
- "candidates": [
+ "candidates": [],
+ "positions": [
   {
    "code": "000905",
    "sym": "sz000905",
    "name": "厦门港务",
-   "amtRatio": 6.8976,
-   "amount": 400526738,
-   "amountYi": 4.01,
-   "lbc": 1,
-   "close": 8.46,
-   "prevClose": 7.69,
-   "limitUp": 8.46,
-   "limitDown": 6.92,
+   "shares": 50000,
+   "cost": 8.6,
+   "costC": 860,
+   "highWater": 8.96,
+   "highWaterC": 896,
+   "entryDate": "2026-12-10",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 6.88,
+   "stopC": 688,
+   "trail": 7.17,
+   "trailC": 717,
    "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
   },
-  {
-   "code": "600749",
-   "sym": "sh600749",
-   "name": "西藏旅游",
-   "amtRatio": 6.7603,
-   "amount": 255093987,
-   "amountYi": 2.55,
-   "lbc": 1,
-   "close": 11.74,
-   "prevClose": 10.67,
-   "limitUp": 11.74,
-   "limitDown": 9.6,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
- "positions": [
   {
    "code": "603112",
    "sym": "sh603112",
@@ -103,7 +89,7 @@
    "highWater": 19.18,
    "highWaterC": 1918,
    "entryDate": "2026-12-08",
-   "heldDays": 2,
+   "heldDays": 3,
    "sellable": true,
    "stop": 14.24,
    "stopC": 1424,
@@ -116,19 +102,8 @@
   }
  ],
  "ledger": {
-  "asOf": "2026-12-09",
-  "pending": [
-   {
-    "code": "000905",
-    "name": "厦门港务",
-    "signalDate": "2026-12-09",
-    "buyDate": "2026-12-10",
-    "limitUp": 8.46,
-    "prevClose": 7.69,
-    "amtRatio": 6.8976,
-    "amount": 400526738
-   }
-  ],
+  "asOf": "2026-12-10",
+  "pending": [],
   "closed": [
    {
     "code": "600983",
@@ -146,7 +121,7 @@
    }
   ],
   "events": [
-   "卖出 600983 惠而浦：2026-12-09 9.19（断板，-3.16%，持有1日）"
+   "买入 000905 厦门港务：2026-12-10 开盘 8.60 × 50000股"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
@@ -159,8 +134,6 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "日线缺 4 只（停牌/退市/新股），不影响闸门主样本",
-  "取数异常：0 只退回旧缓存、4 只完全失败（共占 0.1%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
