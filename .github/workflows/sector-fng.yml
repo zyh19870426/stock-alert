@@ -16,13 +16,16 @@ name: sector-fng-daily
 #   不会把"没更新"当成"今天没波动"静默放行。
 # ★ 幂等：同一天重复跑，数据无变化则不提交（节假日/调度延迟重复触发都安全）。
 #
-# cron 用 UTC：北京 16:10 = UTC 8:10。本仓 schedule 实测会延迟数小时，
-# 所以设三条通道（16:10 / 19:10 / 22:10 北京），任一被调度到即可出数。
+# cron 用 UTC。★2026-12-10 改造：原来三条定点 cron（北京 16:10/19:10/22:10）
+# 实测一条都没被触发（当天 4 次运行全是 workflow_dispatch），"每天自动更新"等于没实现。
+# 本仓 schedule 对低频定点 cron 弃单最狠，所以改成「每小时都触发 + 脚本内部闸门」：
+#   · 北京 16:05 前直接退出（不拉数据，省额度）
+#   · 远端 sector-fng-data.json 的 as_of 已经是今天 → 直接退出（幂等）
+#   · 只有"今天还没出数"才真正跑 BaoStock
+# 这样即使调度被推迟数小时，只要当天还有一次被派发就能落数。
 on:
   schedule:
-    - cron: '10 8 * * 1-5'
-    - cron: '10 11 * * 1-5'
-    - cron: '10 14 * * 1-5'
+    - cron: '7 0-15 * * 1-5'   # 北京 08:07~23:07 每小时一次（16:05 前的会在闸门处直接退出）
   workflow_dispatch:
 
 permissions:
@@ -39,17 +42,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 闸门（今天是否已出数 / 是否已过收盘）
+        id: gate
+        run: |
+          H=$(TZ=Asia/Shanghai date +%H); H=$((10#$H))   # 去掉前导零，避免 08 被当八进制
+          TODAY=$(TZ=Asia/Shanghai date +%F)
+          echo "北京 $H 点，日期 $TODAY"
+          if [ "$H" -lt 16 ]; then
+            echo "未到 16:05（收盘数据还没出全），跳过"
+            echo "run=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          CUR=$(curl -sS --max-time 20 "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/sector-fng-data.json" \
+                | python3 -c "import json,sys;print(json.load(sys.stdin).get('meta',{}).get('as_of',''))" 2>/dev/null || true)
+          echo "远端 as_of = ${CUR:-空}"
+          if [ "$CUR" = "$TODAY" ]; then
+            echo "今日已出数，幂等跳过"
+            echo "run=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == '1'
         with:
           python-version: '3.11'
 
       - name: Install baostock
+        if: steps.gate.outputs.run == '1'
         run: pip install --quiet baostock
 
       - name: Build sector temperatures
+        if: steps.gate.outputs.run == '1'
         run: python sector_daily.py
 
       - name: Commit data
+        if: steps.gate.outputs.run == '1'
         run: |
           git add sector-fng-data.json
           if ! git diff --cached --quiet; then
@@ -75,6 +102,7 @@ jobs:
 
       # 页面 jsDelivr 兜底源带 @main 长缓存，提交后主动清一次
       - name: Purge jsDelivr cache
+        if: steps.gate.outputs.run == '1'
         run: |
           curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/sector-fng-data.json" || true
           echo purged

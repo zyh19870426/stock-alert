@@ -28,7 +28,10 @@ OUT_FILE = BASE / "sector-fng-data.json"
 HS300_CACHE = BASE / "hs300_long.json"
 
 DATA_START = "2018-01-01"     # 取数起点：给 expanding 分位足够历史
-PAGE_START = "2021-12-09"     # 页面展示起点（5 年）
+PAGE_DAYS = 900               # 页面展示窗口：最长看 2 年，留 2.5 年缓冲
+# ★2026-12-10：原来固定从 2021-12-09 起（5 年 ≈ 2.9MB），页面周期选项最长只到 2 年，
+#   多出来的历史纯属拖慢取数：墙内只能靠镜像（gh-proxy）转发，实测 2.9MB 要 18 秒，
+#   窗口收到 2.5 年后约 0.9MB，同一个镜像 5~7 秒就能拿到。
 MIN_BARS = 700                # ETF 有效历史下限
 MIN_HS_BARS = 2000            # 沪深300 有效历史下限
 
@@ -134,10 +137,17 @@ def main():
                 "warmup": core.WARMUP,
                 "smooth_window": 5,
                 "legacy_method": "旧版曾对合成分再次做扩展历史分位，已停用并保留为legacy_score供对照",
+                "split_repair": {
+                    "threshold": core.SPLIT_THR,
+                    "note": "ETF份额折算(1拆N/N合1)在行情里是价格突变、前复权处理不了，"
+                            "按单日|收益|>25%识别后做序列连续化；成交热度改用成交额(不受份额变动影响)",
+                    "total": 0,
+                },
                 "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.FACTOR_META],
             },
             "sectors": {},
         }
+        total_splits = 0
 
         stale = []
         for name, spec in core.SECTORS.items():
@@ -151,20 +161,37 @@ def main():
                     raise RuntimeError("行情严重滞后：%s %s 最新 %s，落后 %d 天" % (name, code, last_date, gap))
 
             result = core.calculate_sector(rows, hs_dates, hs_map)
-            idx = [i for i, d in enumerate(result["dates"]) if d >= PAGE_START and result["score"][i] is not None]
+            page_start = (datetime.date.fromisoformat(as_of)
+                          - datetime.timedelta(days=PAGE_DAYS)).isoformat()
+            idx = [i for i, d in enumerate(result["dates"]) if d >= page_start and result["score"][i] is not None]
             item = {"code": code, "category": category, "etf_name": etf_name, "note": note}
             item["dates"] = [result["dates"][i] for i in idx]
-            for key in ("score", "smooth5", "close"):
-                item[key] = [round(result[key][i], 4) for i in idx]
+            # close 用原始收盘价（页面展示真实价格）；温度用剔除折算跳空后的序列计算
+            item["close"] = [round(result["close_raw"][i], 3) for i in idx]
+            # 页面只显示 1 位小数，按 1 位存（原来存 4 位，纯浪费传输体积）
+            for key in ("score", "smooth5"):
+                item[key] = [round(result[key][i], 1) for i in idx]
             item["factors"] = {
-                k: [round(result["factors"][k][i], 4) for i in idx] for k in result["factors"]
+                k: [round(result["factors"][k][i], 1) for i in idx] for k in result["factors"]
             }
+            if result["splits"]:
+                item["splits"] = result["splits"]
+                total_splits += len(result["splits"])
             compact["sectors"][name] = item
+            if result["splits"]:
+                log("%-6s 份额折算修补 %d 处：%s" % (
+                    name, len(result["splits"]),
+                    " ".join("%s(%.3f)" % (s["date"], s["ratio"]) for s in result["splits"])))
             log("%-6s %-8s 平滑%5.1f 原始%5.1f %s  点%d" % (
                 name, code, result["smooth5"][-1], result["score"][-1],
                 core.zone(result["smooth5"][-1]), len(idx)))
     finally:
         bs.logout()
+
+    compact["meta"]["split_repair"]["total"] = total_splits
+    if total_splits:
+        log("份额折算修补合计 %d 处（涉及 %d 个板块）" % (
+            total_splits, sum(1 for v in compact["sectors"].values() if v.get("splits"))))
 
     if stale:
         for name, code, last_date, gap in stale:

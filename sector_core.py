@@ -8,12 +8,28 @@
 ★ 无未来函数：expanding_pct 每天只看截至当天的样本；position 只看 250 日窗口。
 ★ 不补造历史：warmup=250，预热不足一律 None。
 
+★ 2026-12-10 修正两处已知污染（实测数据见 _tests/tmp_sector_fixcmp.py）：
+  1) ETF 份额折算假跳空：1拆N / N合1 在交易所行情里就是价格突变，BaoStock 的
+     adjustflag=2 只处理分红送配、不处理份额变动。实测 7 年里 8 个板块 13 个折算点
+     （半导体 2021-03-29 / 2026-07-03、通信 2026-02-03 / 2026-07-06、银行 2025-07-07、
+     煤炭 2021-12-27 / 2024-04-12 / 2024-12-24、地产 2024-08-12、白酒 2021-05-17 / 2021-12-31、
+     消费 2021-06-25、医药 2021-06-28）。不修补则 position/momentum/波动率被一个
+     -49%~-74% 或 +170% 的假跳空污染 20~250 个交易日，历史温度最大错 63 分
+     （银行 2025-07-11），当期最大错 4.14 分（煤炭）。修法：单日 |收益|>25%
+     （A股ETF单日涨跌幅上限 20%，不可能更大）判定为份额折算，把该点之前的价格与
+     成交量按累积比例缩放，使序列连续。**只改序列连续性，不改任何阈值/权重。**
+  2) 成交热度改用成交额（amount）而非成交量（volume）：份额拆分后"份数"口径变了，
+     成交量名义翻倍，会让热度虚高 20 个交易日；成交额不受份额变动影响，且更贴近
+     "资金关注度"。实测当期温度影响 ≤1.5 分。
+
 取数在 sector_daily.py，本文件只做纯计算，便于对拍。
 """
 import bisect
 import math
 
 WARMUP = 250
+SPLIT_THR = 0.25   # 单日 |收益| 超过此值判定为份额折算（ETF 单日最大 20%）
+
 
 # name: (code, category, ETF display name, scope note)
 SECTORS = {
@@ -58,9 +74,35 @@ FACTOR_META = [
     ("momentum", "涨势", "最近20天涨得多不多"),
     ("relative", "相对强弱", "比沪深300强还是弱"),
     ("position", "一年位置", "处在近一年高位还是低位"),
-    ("volume", "成交热度", "成交比平时活跃还是冷清"),
+    ("volume", "成交热度", "成交额比平时活跃还是冷清"),
     ("calm", "恐慌程度", "波动越小，温度越高"),
 ]
+
+
+def repair_splits(rows, thr=SPLIT_THR):
+    """剔除 ETF 份额折算造成的假跳空。
+
+    折算日（1拆N / N合1）交易所给的就是突变价格，前复权处理不了。
+    做法：检测 |c_i/c_{i-1}-1| > thr，把 i 之前的所有价格除以累积比例、成交量乘以
+    累积比例的倒数，使 i 处相邻收益≈0（误差=折算日真实涨跌，通常±2%）。
+    成交额 amount 不动（不受份额变动影响）。
+    返回 (修补后行列表, 折算点清单)。无折算时原样返回，逐位不变。
+    """
+    n = len(rows)
+    factor, adj, splits = 1.0, [1.0] * n, []
+    for i in range(1, n):
+        c0, c1 = rows[i - 1][4], rows[i][4]
+        if c0 and c1 and abs(c1 / c0 - 1) > thr:
+            factor *= c1 / c0
+            splits.append({"date": rows[i][0], "ratio": round(c1 / c0, 4)})
+        adj[i] = factor
+    if not splits:
+        return rows, splits
+    out = []
+    for i, r in enumerate(rows):
+        f = adj[i] or 1.0
+        out.append([r[0], r[1] / f, r[2] / f if r[2] else r[2], r[3] / f, r[4] / f, r[5]])
+    return out, splits
 
 
 def mean(values):
@@ -121,11 +163,19 @@ def realized_vol(closes, window=20):
     return result
 
 
-def calculate_sector(rows, hs_dates, hs_map):
-    """rows: [[date, open, volume, low, close, amount], ...] 升序（BaoStock 整理格式）。"""
+def calculate_sector(rows, hs_dates, hs_map, repair=True):
+    """rows: [[date, open, volume, low, close, amount], ...] 升序（BaoStock 整理格式）。
+
+    repair=True 时先剔除份额折算假跳空（见 repair_splits），再用调整后的价格序列
+    计算；返回的 close_raw 始终是数据源原始收盘价，供页面展示真实价格。
+    """
+    raw_close = [r[4] for r in rows]
+    splits = []
+    if repair:
+        rows, splits = repair_splits(rows)
     dates = [r[0] for r in rows]
     closes = [r[4] for r in rows]
-    volumes = [r[2] for r in rows]
+    amounts = [r[5] for r in rows]   # 成交额：不受份额拆分影响
     n = len(rows)
     hs_ret20 = {
         d: hs_map[d] / hs_map[hs_dates[i - 20]] - 1
@@ -139,7 +189,7 @@ def calculate_sector(rows, hs_dates, hs_map):
     returns = [None] * n
     for i in range(1, n):
         returns[i] = closes[i] / closes[i - 1] - 1
-    vol_ma20 = rolling_mean(volumes, 20)
+    vol_ma20 = rolling_mean(amounts, 20)
     for i in range(20, n):
         momentum[i] = closes[i] / closes[i - 20] - 1
         if dates[i] in hs_ret20:
@@ -147,7 +197,7 @@ def calculate_sector(rows, hs_dates, hs_map):
         window = closes[max(0, i - 249):i + 1]
         low, high = min(window), max(window)
         position[i] = (closes[i] - low) / (high - low) if high > low else 0.5
-        volume_heat[i] = volumes[i] / vol_ma20[i] - 1 if vol_ma20[i] else 0.0
+        volume_heat[i] = amounts[i] / vol_ma20[i] - 1 if vol_ma20[i] else 0.0
     rv = realized_vol(closes, 20)
     raw = {
         "momentum": momentum,
@@ -166,7 +216,8 @@ def calculate_sector(rows, hs_dates, hs_map):
     smooth5 = rolling_mean_valid(composite, 5)
     return {
         "dates": dates, "score": composite, "smooth5": smooth5,
-        "legacy_score": legacy_score, "close": closes,
+        "legacy_score": legacy_score, "close": closes, "close_raw": raw_close,
+        "splits": splits,
         "return20": momentum, "relative20": relative,
         "position250": position, "volume_ratio": volume_heat,
         "realized_vol20": rv,
