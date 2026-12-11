@@ -41,6 +41,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # ★2026-12-11：ESP-V1 操作清单（plan.json）改由本 workflow 内联驱动。
+      #   原链路只寄生在 sector-fng.yml 末尾，而本仓 schedule 系统性丢单——
+      #   12-11 全天 sector-fng 只在 15:05/15:31 跑过，18:40 后一次没触发 ⇒
+      #   "明日待买"清单没生成，页面挂着昨天算的今天的旧信号。
+      #   本 workflow 每小时第 13 分钟触发（实测 schedule 正常），脚本 plan_gate.py
+      #   自带闸门（未到 18:40 / 当天已算过 → 秒退），只有窗口内且当天没算过才真跑。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Sync 份额趋势 + 板块敞口（幂等）
         continue-on-error: true      # 失败要红灯（下一步显式报），但不能挡住 stamp / commit
@@ -82,10 +91,25 @@ jobs:
         run: |
           node flow-daily.js || echo "::warning::板块资金流存档构建失败（页面会退回旧档）"
 
+      # ★2026-12-11 新增：ESP-V1 操作清单（明日待买）内联构建。
+      #   plan_gate.py --decide 只输出一行 RUN/SKIP：未到 18:40 窗口、或当天已成功复算、或
+      #   已尝试 3 次仍无当日数据 → SKIP（秒退）。RUN 时才跑全市场回测并写 stamp。
+      #   与 sector-fng.yml 末尾的寄生兜底互为双保险，任一被调度到即可出清单。
+      - name: Build ESP-V1 plan（收盘后，plan_gate 闸门）
+        continue-on-error: true
+        run: |
+          python plan_gate.py --kind espv1 --decide > /tmp/esp_decide.txt 2>&1 || true
+          DEC=$(grep -E '^(RUN|SKIP)$' /tmp/esp_decide.txt | tail -1)
+          echo "plan_gate decide = $DEC"
+          if [ "$DEC" != "RUN" ]; then echo "-> 跳过 ESP 清单（未到窗口/今日已算/闸门拦截）"; exit 0; fi
+          echo "-> 复算 ESP-V1 操作清单（targetDate=下一交易日）"
+          python espv1_independent.py 2>&1 | tail -30
+          python plan_gate.py --kind espv1 --stamp
+
       - name: Commit data
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json; do [ -f "$f" ] && git add "$f"; done
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json espv1-daily/data/plan.json espv1-daily/data/plan-stamp.json espv1-daily/data/ledger.json espv1-daily/data/positions.json; do [ -f "$f" ] && git add "$f"; done
           if git diff --cached --quiet; then
             echo "数据无变化"
             exit 0
