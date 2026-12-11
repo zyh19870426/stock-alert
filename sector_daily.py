@@ -194,10 +194,17 @@ def main():
                 round(result["realized_vol20"][i], 1) if result["realized_vol20"][i] is not None else None
                 for i in idx
             ]
-            # 见顶预警：最近一次已确认的温度局部极大（≥75，需前后各 5 日，无未来函数）
+            # 见顶标记：全部已确认的温度局部极大（≥75，需前后各 5 日，无未来函数）。
+            # 2026-12-11：原来只写 peaks[-1]，导致页面每个板块只显示一个「峰」，
+            # 看起来像"几年才见顶一次"；实际窗口内每板块有 5~34 个。改为全量写入。
             peaks = core.detect_peaks(result["score"])
             if peaks:
-                pi = peaks[-1]
+                item["peaks"] = [
+                    {"date": result["dates"][pi], "temp": round(result["score"][pi], 1),
+                     "daysAgo": len(result["dates"]) - 1 - pi}
+                    for pi in peaks if result["dates"][pi] >= page_start
+                ]
+                pi = peaks[-1]   # peak 保留兼容：旧版页面只读这一个
                 if result["dates"][pi] >= page_start:
                     item["peak"] = {
                         "date": result["dates"][pi],
