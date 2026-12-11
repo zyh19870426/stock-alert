@@ -97,6 +97,8 @@ jobs:
       #   与 sector-fng.yml 末尾的寄生兜底互为双保险，任一被调度到即可出清单。
       - name: Build ESP-V1 plan（收盘后，plan_gate 闸门）
         continue-on-error: true
+        env:
+          TZ: Asia/Shanghai   # plan_gate.py 用 datetime.now() 判 18:40 窗口，必须北京时区
         run: |
           python plan_gate.py --kind espv1 --decide > /tmp/esp_decide.txt 2>&1 || true
           DEC=$(grep -E '^(RUN|SKIP)$' /tmp/esp_decide.txt | tail -1)
