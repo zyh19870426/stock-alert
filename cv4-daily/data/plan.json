@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.3",
  "engine": "independent",
- "generatedAt": "2026-12-09T20:25:20+08:00",
- "dataDate": "2026-12-09",
- "targetDate": "2026-12-10",
- "elapsedSec": 665.6,
+ "generatedAt": "2026-12-11T17:08:12+08:00",
+ "dataDate": "2026-12-11",
+ "targetDate": "2026-12-14",
+ "elapsedSec": 609.8,
  "gate": {
   "open": false,
-  "benchPrevClose": 4013.84,
-  "benchMA60": 4179.96,
-  "note": "沪深300 前收 4013.84 MA60 4179.96 → 关"
+  "benchPrevClose": 4016.95,
+  "benchMA60": 4161.32,
+  "note": "沪深300 前收 4016.95 MA60 4161.32 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,7 +23,7 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1154269.9318719998,
+ "q33": 1157605.5686271999,
  "dataHealth": {
   "poolTotal": 4424,
   "scanned": 4355,
@@ -35,23 +35,104 @@
   "hs300": 283
  },
  "signals": {
-  "cold": 0,
-  "hs300": 0,
-  "list": []
+  "cold": 7,
+  "hs300": 3,
+  "list": [
+   {
+    "code": "003013",
+    "name": "地铁设计",
+    "refDate": "2026-12-11",
+    "refPrice": 21.8,
+    "dd": 0.0
+   },
+   {
+    "code": "301187",
+    "name": "欧圣电气",
+    "refDate": "2026-12-11",
+    "refPrice": 16.79,
+    "dd": -9.54
+   },
+   {
+    "code": "301386",
+    "name": "未来电器",
+    "refDate": "2026-12-11",
+    "refPrice": 21.76,
+    "dd": -3.2
+   },
+   {
+    "code": "600020",
+    "name": "中原高速",
+    "refDate": "2026-12-11",
+    "refPrice": 4.04,
+    "dd": -9.82
+   },
+   {
+    "code": "600626",
+    "name": "申达股份",
+    "refDate": "2026-12-11",
+    "refPrice": 3.89,
+    "dd": -3.23
+   },
+   {
+    "code": "601228",
+    "name": "广州港",
+    "refDate": "2026-12-11",
+    "refPrice": 3.11,
+    "dd": -3.12
+   },
+   {
+    "code": "601886",
+    "name": "江河集团",
+    "refDate": "2026-12-11",
+    "refPrice": 14.94,
+    "dd": 0.0
+   },
+   {
+    "code": "000568",
+    "name": "泸州老窖",
+    "refDate": "2026-12-11",
+    "refPrice": 90.65,
+    "dd": -2.93
+   },
+   {
+    "code": "601088",
+    "name": "中国神华",
+    "refDate": "2026-12-11",
+    "refPrice": 50.44,
+    "dd": -4.83
+   },
+   {
+    "code": "601800",
+    "name": "中国交建",
+    "refDate": "2026-12-11",
+    "refPrice": 6.23,
+    "dd": -2.66
+   }
+  ]
  },
  "buys": [],
  "sells": [],
  "positions": [],
  "watch": [
   {
-   "code": "300628",
-   "name": "亿联网络",
-   "refDate": "2026-12-08",
-   "refPrice": 42.75,
-   "triggerPrice": 41.89,
-   "expireDate": "2026-12-22",
-   "daysLeft": 9,
+   "code": "000568",
+   "name": "泸州老窖",
+   "refDate": "2026-12-11",
+   "refPrice": 90.65,
+   "triggerPrice": 88.84,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
    "channel": "hs300"
+  },
+  {
+   "code": "600020",
+   "name": "中原高速",
+   "refDate": "2026-12-11",
+   "refPrice": 4.04,
+   "triggerPrice": 3.96,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "cold"
   },
   {
    "code": "600036",
@@ -60,7 +141,7 @@
    "refPrice": 42.44,
    "triggerPrice": 41.59,
    "expireDate": "2026-12-21",
-   "daysLeft": 8,
+   "daysLeft": 6,
    "channel": "hs300"
   },
   {
@@ -70,7 +151,27 @@
    "refPrice": 7.47,
    "triggerPrice": 7.32,
    "expireDate": "2026-12-18",
-   "daysLeft": 7,
+   "daysLeft": 5,
+   "channel": "cold"
+  },
+  {
+   "code": "601088",
+   "name": "中国神华",
+   "refDate": "2026-12-11",
+   "refPrice": 50.44,
+   "triggerPrice": 49.43,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "hs300"
+  },
+  {
+   "code": "601228",
+   "name": "广州港",
+   "refDate": "2026-12-11",
+   "refPrice": 3.11,
+   "triggerPrice": 3.05,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -80,7 +181,7 @@
    "refPrice": 2.86,
    "triggerPrice": 2.8,
    "expireDate": "2026-12-22",
-   "daysLeft": 9,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -90,20 +191,25 @@
    "refPrice": 2.98,
    "triggerPrice": 2.92,
    "expireDate": "2026-12-21",
-   "daysLeft": 8,
+   "daysLeft": 6,
    "channel": "hs300"
   }
  ],
  "closed": [],
  "notes": [
-  "000651 回踩触发但闸门【关】→ 机会作废",
-  "600050 回踩触发但闸门【关】→ 机会作废"
+  "300628 回踩触发但闸门【关】→ 机会作废",
+  "003013 回踩触发但闸门【关】→ 机会作废",
+  "301187 回踩触发但闸门【关】→ 机会作废",
+  "301386 回踩触发但闸门【关】→ 机会作废",
+  "600626 回踩触发但闸门【关】→ 机会作废",
+  "601886 回踩触发但闸门【关】→ 机会作废",
+  "601800 回踩触发但闸门【关】→ 机会作废"
  ],
  "ledger": {
-  "asOf": "2026-12-09",
+  "asOf": "2026-12-11",
   "positions": 0,
   "pending": 0,
-  "watch": 5,
+  "watch": 8,
   "closed": 0
  }
 }

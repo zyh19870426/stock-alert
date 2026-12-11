@@ -1,6 +1,6 @@
 {
  "version": "1.0",
- "asOf": "2026-12-09",
+ "asOf": "2026-12-11",
  "watch": {
   "600894": {
    "name": "广日股份",
@@ -34,12 +34,36 @@
    "expireDate": "2026-12-22",
    "channel": "cold"
   },
-  "300628": {
-   "name": "亿联网络",
-   "refDate": "2026-12-08",
-   "trigDate": "2026-12-08",
-   "refPrice": 42.75,
-   "expireDate": "2026-12-22",
+  "600020": {
+   "name": "中原高速",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 4.04,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "601228": {
+   "name": "广州港",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 3.11,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "000568": {
+   "name": "泸州老窖",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 90.65,
+   "expireDate": "2026-12-25",
+   "channel": "hs300"
+  },
+  "601088": {
+   "name": "中国神华",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 50.44,
+   "expireDate": "2026-12-25",
    "channel": "hs300"
   }
  },
