@@ -1,10 +1,10 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-11T01:44:41+08:00",
- "elapsedSec": 766.9,
- "dataDate": "2026-12-10",
- "targetDate": "2026-12-11",
+ "generatedAt": "2026-12-11T20:27:15+08:00",
+ "elapsedSec": 103.5,
+ "dataDate": "2026-12-11",
+ "targetDate": "2026-12-14",
  "today": "2026-12-11",
  "independence": {
   "kline": "sina",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-11 01:44:41",
+  "bjNow": "2026-12-11 20:27:15",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -40,49 +40,83 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-10",
-  "paused": true,
-  "zbMa": 0.3598843057640758,
-  "premLag": 0.026863290556417833,
+  "date": "2026-12-11",
+  "paused": false,
+  "zbMa": 0.37839128750414025,
+  "premLag": 0.007819755325812614,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.34782608695652173,
-  "boardCount": 61,
-  "regToday": 0.2545454545454545,
-  "regThr": 0.25,
-  "regHit": true
+  "zbRateToday": 0.37894736842105264,
+  "boardCount": 63,
+  "regToday": 0.2459016393442623,
+  "regThr": 0.25301204819277107,
+  "regHit": false
  },
- "candidates": [],
- "positions": [
+ "candidates": [
   {
-   "code": "000905",
-   "sym": "sz000905",
-   "name": "厦门港务",
-   "shares": 50000,
-   "cost": 8.6,
-   "costC": 860,
-   "highWater": 8.96,
-   "highWaterC": 896,
-   "entryDate": "2026-12-10",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 6.88,
-   "stopC": 688,
-   "trail": 7.17,
-   "trailC": 717,
+   "code": "002599",
+   "sym": "sz002599",
+   "name": "盛通股份",
+   "amtRatio": 5.384,
+   "amount": 186661629,
+   "amountYi": 1.87,
+   "lbc": 1,
+   "close": 5.72,
+   "prevClose": 5.2,
+   "limitUp": 5.72,
+   "limitDown": 4.68,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  },
+  {
+   "code": "603091",
+   "sym": "sh603091",
+   "name": "众鑫股份",
+   "amtRatio": 4.5542,
+   "amount": 90444557,
+   "amountYi": 0.9,
+   "lbc": 1,
+   "close": 43.71,
+   "prevClose": 39.74,
+   "limitUp": 43.71,
+   "limitDown": 35.77,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   }
  ],
+ "positions": [],
  "ledger": {
-  "asOf": "2026-12-10",
-  "pending": [],
+  "asOf": "2026-12-11",
+  "pending": [
+   {
+    "code": "002599",
+    "name": "盛通股份",
+    "signalDate": "2026-12-11",
+    "buyDate": "2026-12-14",
+    "limitUp": 5.72,
+    "prevClose": 5.2,
+    "amtRatio": 5.384,
+    "amount": 186661629
+   },
+   {
+    "code": "603091",
+    "name": "众鑫股份",
+    "signalDate": "2026-12-11",
+    "buyDate": "2026-12-14",
+    "limitUp": 43.71,
+    "prevClose": 39.74,
+    "amtRatio": 4.5542,
+    "amount": 90444557
+   }
+  ],
   "closed": [
    {
     "code": "600983",
@@ -111,21 +145,243 @@
     "shares": 24100,
     "pnlAmt": 51092.0,
     "auto": true
+   },
+   {
+    "code": "000905",
+    "name": "厦门港务",
+    "buyDate": "2026-12-10",
+    "sellDate": "2026-12-11",
+    "buyPrice": 8.6,
+    "sellPrice": 9.27,
+    "reason": "断板",
+    "pnlPct": 7.79,
+    "heldDays": 1,
+    "shares": 50000,
+    "pnlAmt": 33500.0,
+    "auto": true
    }
   ],
-  "events": [],
+  "events": [
+   "卖出 000905 厦门港务：2026-12-11 9.27（断板，+7.79%，持有1日）"
+  ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
  },
  "qmtCompare": {
-  "available": false,
-  "stateMtime": null,
+  "available": true,
+  "stateMtime": "2026-12-11T20:03:03+08:00",
   "path": "D:\\迅投极速策略交易系统交易终端华鑫证券QMT模拟\\python\\espv1_state.json",
-  "note": "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
+  "gate": {
+   "date": "2026-12-11",
+   "paused": false,
+   "zbMa": 0.37827357598882794,
+   "premLag": 0.011009721658764442
+  },
+  "gateDiff": {
+   "dateSame": true,
+   "zbMa": 0.00011771151531231316,
+   "premLag": -0.0031899663329518282,
+   "pausedSame": true
+  },
+  "caliberCheck": {
+   "recent10": {
+    "days": 10,
+    "zbMaMaxDiff": 0.014696238578311427,
+    "premLagMaxDiff": 0.00323899710981429,
+    "condMismatchDays": 0
+   },
+   "all": {
+    "days": 27,
+    "zbMaMaxDiff": 0.06797485053540309,
+    "premLagMaxDiff": 0.010420007060040835,
+    "condMismatchDays": 0
+   },
+   "rows": [
+    {
+     "date": "2026-11-02",
+     "dz": 0.06797485053540309,
+     "dp": -0.010420007060040835,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-03",
+     "dz": -0.0023575199611974296,
+     "dp": 0.00043754349635348466,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-04",
+     "dz": -0.0014775826090493993,
+     "dp": 0.0004379748752734586,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-05",
+     "dz": -0.0004161125391339282,
+     "dp": 0.0004334323899805592,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-06",
+     "dz": 0.000387521283367831,
+     "dp": 0.0006904049405089645,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-09",
+     "dz": 0.0015377922015987755,
+     "dp": 0.00018698945142671744,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-10",
+     "dz": 0.0023422615674572045,
+     "dp": -0.00048336312800766404,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-11",
+     "dz": 0.004506770361606627,
+     "dp": -0.0006541163897549537,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-12",
+     "dz": 0.0045003745686171825,
+     "dp": -0.0006439739559920682,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-13",
+     "dz": 0.00038982960869471395,
+     "dp": -0.0008945117137588339,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-17",
+     "dz": -0.001564312367935916,
+     "dp": -0.00018354306424835727,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-18",
+     "dz": -0.0015643123679360826,
+     "dp": -0.0001890862114400857,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-19",
+     "dz": -0.0015643123679359716,
+     "dp": -1.589207979441759e-05,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-20",
+     "dz": -0.0015643123679359716,
+     "dp": -0.0003052108412354773,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-23",
+     "dz": -0.0012344213753943678,
+     "dp": -0.000303213837348118,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-24",
+     "dz": -0.0008922776434201474,
+     "dp": -0.0003032138373481319,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-25",
+     "dz": -0.0008922776434200919,
+     "dp": -0.0002957066154132548,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-26",
+     "dz": 0.0008794183439951309,
+     "dp": -0.0011319129745883255,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-27",
+     "dz": 0.0008794183439950753,
+     "dp": -0.0011108027024740175,
+     "mismatch": false
+    },
+    {
+     "date": "2026-11-30",
+     "dz": 0.00283131526693714,
+     "dp": -0.0011266691605033713,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-01",
+     "dz": 0.0004911682800587402,
+     "dp": -0.0008314774760474694,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-02",
+     "dz": 0.0004911682800587958,
+     "dp": -0.0017850384368801007,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-03",
+     "dz": 7.492984223761434e-05,
+     "dp": -0.0017869240158903277,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-08",
+     "dz": -0.0018799252859845739,
+     "dp": -0.002651358267143328,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-09",
+     "dz": -6.906009483770292e-05,
+     "dp": -0.00323899710981429,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-10",
+     "dz": 0.014696238578311427,
+     "dp": -0.0018993016945598462,
+     "mismatch": false
+    },
+    {
+     "date": "2026-12-11",
+     "dz": 0.00011771151531231316,
+     "dp": -0.0031899663329518282,
+     "mismatch": false
+    }
+   ],
+   "verdict": "近 10 日仍有偏差（zbMa 0.0147 / premLag 0.0032），需复核"
+  },
+  "selection": {
+   "date": "20261211",
+   "codes": [
+    "300766.SZ",
+    "002599.SZ"
+   ],
+   "lhb": "ok",
+   "independentDate": "20261211",
+   "dateSame": true,
+   "sameAsIndependent": false
+  },
+  "positions": {
+   "count": 0,
+   "codes": []
+  }
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
+  "与 QMT 同日闸门判定一致（zbMa 差 +0.00012）",
+  "口径自检：近 10 日仍有偏差（zbMa 0.0147 / premLag 0.0032），需复核"
  ],
  "caliber": {
   "stop": "止损 = 成本 × (1-20%)，jsround 到分",

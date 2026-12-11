@@ -1,20 +1,29 @@
 {
  "schema": 1,
- "asOf": "2026-12-10",
- "positions": [
+ "asOf": "2026-12-11",
+ "positions": [],
+ "pending": [
   {
-   "code": "000905",
-   "name": "厦门港务",
-   "buyDate": "2026-12-10",
-   "buyPrice": 8.6,
-   "cost": 8.6,
-   "shares": 50000,
-   "highWater": 8.96,
-   "signalDate": "2026-12-09",
-   "auto": true
+   "code": "002599",
+   "name": "盛通股份",
+   "signalDate": "2026-12-11",
+   "buyDate": "2026-12-14",
+   "limitUp": 5.72,
+   "prevClose": 5.2,
+   "amtRatio": 5.384,
+   "amount": 186661629
+  },
+  {
+   "code": "603091",
+   "name": "众鑫股份",
+   "signalDate": "2026-12-11",
+   "buyDate": "2026-12-14",
+   "limitUp": 43.71,
+   "prevClose": 39.74,
+   "amtRatio": 4.5542,
+   "amount": 90444557
   }
  ],
- "pending": [],
  "closed": [
   {
    "code": "600983",
@@ -42,6 +51,20 @@
    "heldDays": 1,
    "shares": 24100,
    "pnlAmt": 51092.0,
+   "auto": true
+  },
+  {
+   "code": "000905",
+   "name": "厦门港务",
+   "buyDate": "2026-12-10",
+   "sellDate": "2026-12-11",
+   "buyPrice": 8.6,
+   "sellPrice": 9.27,
+   "reason": "断板",
+   "pnlPct": 7.79,
+   "heldDays": 1,
+   "shares": 50000,
+   "pnlAmt": 33500.0,
    "auto": true
   }
  ]
