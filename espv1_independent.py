@@ -71,6 +71,10 @@ P = {
     "sortBy": "amtRatio",
     "minAmtRatio": 1.5, "maxAmtRatio": 10.0,
     "minAmount": 50000000,
+    # ★2026-12-12：容量约束（与 QMT ESP.py PARAMS["capPct"] 同源）
+    #   单笔买入金额 ≤ 选股日成交额 × 1%，防自己的买单推高价格。
+    #   缺 amount 的旧清单 fail-open（与 QMT _cap_by_pick_amount 一致）。
+    "capPct": 0.01,
     "boardFilter": "main",
     "excludeGem": False, "maxGem": 1,
     "excludeLhbJigou": True, "lhbFailClosed": True,
@@ -728,7 +732,15 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
             seg = [s["h"][k] for k in range(ti, min(N, len(s["h"]))) if s["has"][k] and s["h"][k] > 0]
             if seg:
                 hi = max(seg)
-        shares = int(budget // cost // 100 * 100) if cost > 0 else 0
+        # ★2026-12-12：容量约束，与 QMT ESP.py _cap_by_pick_amount 同源。
+        #   单笔买入金额 ≤ 选股日成交额 × capPct；缺 amount（旧清单）fail-open。
+        #   不加这条，页面账本按全额预算买入、QMT 实盘按容量截断 => 股数/收益两边对不上。
+        eff_budget = budget
+        _cap_pct = P.get("capPct") or 0
+        _pick_amt = b.get("amount") or 0
+        if _cap_pct > 0 and _pick_amt > 0:
+            eff_budget = min(budget, float(_pick_amt) * _cap_pct)
+        shares = int(eff_budget // cost // 100 * 100) if cost > 0 else 0
         led["positions"].append({
             "code": b["code"], "name": b.get("name") or "",
             "buyDate": bd, "buyPrice": round(cost, 2), "cost": round(cost, 2),
@@ -1319,6 +1331,23 @@ def main():
                     % (P["minAmtRatio"], P["maxAmtRatio"], P["minAmount"] / 1e4, P["maxGem"]),
         },
     }
+
+    # ★2026-12-12 护栏：本次无候选且原因只是「不在龙虎榜窗口」时，绝不覆盖已有有效清单。
+    #   事故：12-12（周六）16:06 被 gate 放行 → 窗口判空 → candidates=[] 覆盖掉
+    #   12-11 20:27 的正确清单（002599/603091），页面待买整块变空。
+    #   判据：已有 plan 的 dataDate >= 本次数据日，且仍有候选 => 保留，不写盘。
+    #   （真·fail-closed：龙虎榜取不到 lhb_ok=False 时 lhb_blocked 为空，不触发本护栏。）
+    if not cand_out and lhb_blocked and os.path.exists(args.out):
+        try:
+            with io.open(args.out, "r", encoding="utf-8") as f:
+                _prev = json.load(f)
+        except Exception:
+            _prev = None
+        if _prev and _prev.get("candidates") and str(_prev.get("dataDate")) >= str(dates[-1]):
+            log("")
+            log("[护栏] 本次因「%s」无候选；已有清单 dataDate=%s 含 %d 只候选，保留不覆盖。"
+                % (lhb_blocked, _prev.get("dataDate"), len(_prev["candidates"])))
+            return 0
 
     with io.open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(plan, f, ensure_ascii=False, indent=1)

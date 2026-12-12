@@ -80,15 +80,19 @@ def main():
     reason = None
 
     if not args.force:
-        # ① 时点：工作日必须等收盘数据/龙虎榜窗口；周末不限（补跑上一交易日的清单）
+        # ① 时点：必须等收盘数据/龙虎榜窗口；凌晨盘前（<09:00）ESP-V1 放行补跑
         # ★2026-12-08：仅 ESP-V1 在凌晨/盘前（<09:00）放行。实测本仓 schedule 每天只执行
         #   1 次且总落在凌晨 00:15~05:21；若仍按「未到 18:40 窗口」跳过就等于永远不复算
         #   （12-06 03:06、12-07 03:08 两次自动运行正是被这条挡掉，产物 candidates=0）。
         #   凌晨时 T-1 日线已定稿、T-1 龙虎榜已披露、快照仍是昨收值，与昨晚窗口后等价；
         #   espv1_independent.py 的 lhb_window_ok 已同步放宽。
         #   CV4 不放宽：其窗口 15:05 是"当日收盘即用"，凌晨跑会拿到上一日数据。
+        # ★2026-12-12 修：去掉「周末不限」豁免。12-12（周六）16:06 被放行后，
+        #   espv1_independent 的龙虎榜窗口（18:40）判空 => candidates=[]，
+        #   把 12-11 20:27 生成的正确清单（002599/603091）覆盖成空，页面待买变空。
+        #   周末/盘中的 09:00-18:40 与工作日同样禁止；20:00 后照常补跑（数据同 T-1，幂等）。
         dawn_ok = (args.kind == "espv1" and hm < "0900")
-        if now.weekday() < 5 and not dawn_ok and hm < cfg["window"]:
+        if not dawn_ok and hm < cfg["window"]:
             reason = "未到 %s 窗口（现在 %s）" % (cfg["window"], now.strftime("%H:%M"))
         else:
             st = _load(cfg["stamp"]) or {}

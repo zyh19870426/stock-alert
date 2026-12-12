@@ -772,7 +772,7 @@ def run(fetch=True, sample=0, out=None):
             continue
         lim_trigger = w["refPrice"] * (1 - PULLBACK / 100.0)
         touched = False
-        for k in range(ri, len(bars)):
+        for k in range(ri + 1, len(bars)):
             if bars[k]["l"] <= lim_trigger:
                 touched = True
                 break
@@ -851,7 +851,7 @@ def run(fetch=True, sample=0, out=None):
     save_ledger(led)
 
     plan = {
-        "schema": 3, "strategy": "CV4", "version": "1.3", "engine": "independent",
+        "schema": 3, "strategy": "CV4", "version": "1.4", "engine": "independent",
         "generatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "dataDate": D, "targetDate": T,
         "elapsedSec": round(time.time() - t0, 1),
