@@ -1,8 +1,8 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-12T08:38:50+08:00",
- "elapsedSec": 719.7,
+ "generatedAt": "2026-12-12T10:06:27+08:00",
+ "elapsedSec": 698.0,
  "dataDate": "2026-12-11",
  "targetDate": "2026-12-14",
  "today": "2026-12-12",
@@ -14,11 +14,11 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-12 08:38:49",
-  "ok": true,
+  "bjNow": "2026-12-12 10:06:27",
+  "ok": false,
   "start": "18:40",
   "end": "23:59",
-  "blocked": ""
+  "blocked": "未到 18:40 选股窗口（北京时间 2026-12-12 10:06:27）"
  },
  "dataHealth": {
   "fresh": 4606,
@@ -43,7 +43,7 @@
   "date": "2026-12-11",
   "paused": false,
   "zbMa": 0.37839128750414025,
-  "premLag": 0.007819755325812614,
+  "premLag": 0.007819755325812616,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
@@ -56,42 +56,7 @@
   "regThr": 0.25301204819277107,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "002599",
-   "sym": "sz002599",
-   "name": "盛通股份",
-   "amtRatio": 5.384,
-   "amount": 186661629,
-   "amountYi": 1.87,
-   "lbc": 1,
-   "close": 5.72,
-   "prevClose": 5.2,
-   "limitUp": 5.72,
-   "limitDown": 4.68,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "603091",
-   "sym": "sh603091",
-   "name": "众鑫股份",
-   "amtRatio": 4.5542,
-   "amount": 90444557,
-   "amountYi": 0.9,
-   "lbc": 1,
-   "close": 43.71,
-   "prevClose": 39.74,
-   "limitUp": 43.71,
-   "limitDown": 35.77,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [],
  "ledger": {
   "asOf": "2026-12-11",
@@ -173,6 +138,7 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
+  "龙虎榜时点闸门：未到 18:40 选股窗口（北京时间 2026-12-12 10:06:27） —— 按 QMT 规则（18:00 披露、18:40 选股）今晚不出买入候选",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
