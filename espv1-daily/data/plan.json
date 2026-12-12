@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-12T21:05:33+08:00",
- "elapsedSec": 751.5,
+ "generatedAt": "2026-12-13T00:37:43+08:00",
+ "elapsedSec": 820.0,
  "dataDate": "2026-12-11",
  "targetDate": "2026-12-14",
- "today": "2026-12-12",
+ "today": "2026-12-13",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-12 21:05:32",
+  "bjNow": "2026-12-13 00:37:41",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
