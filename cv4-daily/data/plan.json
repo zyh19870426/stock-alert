@@ -1,12 +1,12 @@
 {
  "schema": 3,
  "strategy": "CV4",
- "version": "1.3",
+ "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-12T10:34:45+08:00",
+ "generatedAt": "2026-12-12T21:16:10+08:00",
  "dataDate": "2026-12-11",
  "targetDate": "2026-12-14",
- "elapsedSec": 722.5,
+ "elapsedSec": 705.5,
  "gate": {
   "open": false,
   "benchPrevClose": 4016.95,
@@ -125,6 +125,36 @@
    "channel": "hs300"
   },
   {
+   "code": "003013",
+   "name": "地铁设计",
+   "refDate": "2026-12-11",
+   "refPrice": 21.8,
+   "triggerPrice": 21.36,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
+   "code": "301187",
+   "name": "欧圣电气",
+   "refDate": "2026-12-11",
+   "refPrice": 16.79,
+   "triggerPrice": 16.45,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
+   "code": "301386",
+   "name": "未来电器",
+   "refDate": "2026-12-11",
+   "refPrice": 21.76,
+   "triggerPrice": 21.32,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
    "code": "600020",
    "name": "中原高速",
    "refDate": "2026-12-11",
@@ -143,6 +173,16 @@
    "expireDate": "2026-12-21",
    "daysLeft": 6,
    "channel": "hs300"
+  },
+  {
+   "code": "600626",
+   "name": "申达股份",
+   "refDate": "2026-12-11",
+   "refPrice": 3.89,
+   "triggerPrice": 3.81,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "cold"
   },
   {
    "code": "600894",
@@ -185,6 +225,26 @@
    "channel": "cold"
   },
   {
+   "code": "601800",
+   "name": "中国交建",
+   "refDate": "2026-12-11",
+   "refPrice": 6.23,
+   "triggerPrice": 6.11,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "hs300"
+  },
+  {
+   "code": "601886",
+   "name": "江河集团",
+   "refDate": "2026-12-11",
+   "refPrice": 14.94,
+   "triggerPrice": 14.64,
+   "expireDate": "2026-12-25",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
    "code": "601916",
    "name": "浙商银行",
    "refDate": "2026-12-07",
@@ -196,19 +256,12 @@
   }
  ],
  "closed": [],
- "notes": [
-  "003013 回踩触发但闸门【关】→ 机会作废",
-  "301187 回踩触发但闸门【关】→ 机会作废",
-  "301386 回踩触发但闸门【关】→ 机会作废",
-  "600626 回踩触发但闸门【关】→ 机会作废",
-  "601886 回踩触发但闸门【关】→ 机会作废",
-  "601800 回踩触发但闸门【关】→ 机会作废"
- ],
+ "notes": [],
  "ledger": {
   "asOf": "2026-12-11",
   "positions": 0,
   "pending": 0,
-  "watch": 8,
+  "watch": 14,
   "closed": 0
  }
 }

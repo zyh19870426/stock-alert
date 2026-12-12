@@ -65,6 +65,54 @@
    "refPrice": 50.44,
    "expireDate": "2026-12-25",
    "channel": "hs300"
+  },
+  "003013": {
+   "name": "地铁设计",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 21.8,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "301187": {
+   "name": "欧圣电气",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 16.79,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "301386": {
+   "name": "未来电器",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 21.76,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "600626": {
+   "name": "申达股份",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 3.89,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "601886": {
+   "name": "江河集团",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 14.94,
+   "expireDate": "2026-12-25",
+   "channel": "cold"
+  },
+  "601800": {
+   "name": "中国交建",
+   "refDate": "2026-12-11",
+   "trigDate": "2026-12-11",
+   "refPrice": 6.23,
+   "expireDate": "2026-12-25",
+   "channel": "hs300"
   }
  },
  "pendingBuy": {},
