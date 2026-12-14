@@ -1,10 +1,10 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-14T06:22:00+08:00",
- "elapsedSec": 672.7,
- "dataDate": "2026-12-11",
- "targetDate": "2026-12-14",
+ "generatedAt": "2026-12-14T22:21:03+08:00",
+ "elapsedSec": 1046.9,
+ "dataDate": "2026-12-14",
+ "targetDate": "2026-12-15",
  "today": "2026-12-14",
  "independence": {
   "kline": "sina",
@@ -14,17 +14,17 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-14 06:21:59",
+  "bjNow": "2026-12-14 22:21:02",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4606,
+  "fresh": 4605,
   "fromCache": 0,
   "failed": 0,
-  "poolTotal": 4606,
+  "poolTotal": 4605,
   "failRate": 0.0,
   "level": "ok"
  },
@@ -40,83 +40,70 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-11",
-  "paused": false,
-  "zbMa": 0.37839128750414025,
-  "premLag": 0.007819755325812616,
+  "date": "2026-12-14",
+  "paused": true,
+  "zbMa": 0.4128403519532046,
+  "premLag": 0.001959562241738777,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.37894736842105264,
-  "boardCount": 63,
-  "regToday": 0.2459016393442623,
-  "regThr": 0.25301204819277107,
-  "regHit": false
+  "zbRateToday": 0.5675675675675675,
+  "boardCount": 52,
+  "regToday": 0.25396825396825395,
+  "regThr": 0.25,
+  "regHit": true
  },
- "candidates": [
+ "candidates": [],
+ "positions": [
   {
    "code": "002599",
    "sym": "sz002599",
    "name": "盛通股份",
-   "amtRatio": 5.384,
-   "amount": 186661629,
-   "amountYi": 1.87,
-   "lbc": 1,
-   "close": 5.72,
-   "prevClose": 5.2,
-   "limitUp": 5.72,
-   "limitDown": 4.68,
+   "shares": 71900,
+   "cost": 5.98,
+   "costC": 598,
+   "highWater": 6.29,
+   "highWaterC": 629,
+   "entryDate": "2026-12-14",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 4.78,
+   "stopC": 478,
+   "trail": 5.03,
+   "trailC": 503,
    "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
   },
   {
    "code": "603091",
    "sym": "sh603091",
    "name": "众鑫股份",
-   "amtRatio": 4.5542,
-   "amount": 90444557,
-   "amountYi": 0.9,
-   "lbc": 1,
-   "close": 43.71,
-   "prevClose": 39.74,
-   "limitUp": 43.71,
-   "limitDown": 35.77,
+   "shares": 9800,
+   "cost": 43.78,
+   "costC": 4378,
+   "highWater": 48.08,
+   "highWaterC": 4808,
+   "entryDate": "2026-12-14",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 35.02,
+   "stopC": 3502,
+   "trail": 38.46,
+   "trailC": 3846,
    "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
   }
  ],
- "positions": [],
  "ledger": {
-  "asOf": "2026-12-11",
-  "pending": [
-   {
-    "code": "002599",
-    "name": "盛通股份",
-    "signalDate": "2026-12-11",
-    "buyDate": "2026-12-14",
-    "limitUp": 5.72,
-    "prevClose": 5.2,
-    "amtRatio": 5.384,
-    "amount": 186661629
-   },
-   {
-    "code": "603091",
-    "name": "众鑫股份",
-    "signalDate": "2026-12-11",
-    "buyDate": "2026-12-14",
-    "limitUp": 43.71,
-    "prevClose": 39.74,
-    "amtRatio": 4.5542,
-    "amount": 90444557
-   }
-  ],
+  "asOf": "2026-12-14",
+  "pending": [],
   "closed": [
    {
     "code": "600983",
@@ -161,7 +148,10 @@
     "auto": true
    }
   ],
-  "events": [],
+  "events": [
+   "买入 002599 盛通股份：2026-12-14 开盘 5.98 × 71900股",
+   "买入 603091 众鑫股份：2026-12-14 开盘 43.78 × 9800股"
+  ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
  },

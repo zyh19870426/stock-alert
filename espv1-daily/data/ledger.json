@@ -1,29 +1,31 @@
 {
  "schema": 1,
- "asOf": "2026-12-11",
- "positions": [],
- "pending": [
+ "asOf": "2026-12-14",
+ "positions": [
   {
    "code": "002599",
    "name": "盛通股份",
-   "signalDate": "2026-12-11",
    "buyDate": "2026-12-14",
-   "limitUp": 5.72,
-   "prevClose": 5.2,
-   "amtRatio": 5.384,
-   "amount": 186661629
+   "buyPrice": 5.98,
+   "cost": 5.98,
+   "shares": 71900,
+   "highWater": 6.29,
+   "signalDate": "2026-12-11",
+   "auto": true
   },
   {
    "code": "603091",
    "name": "众鑫股份",
-   "signalDate": "2026-12-11",
    "buyDate": "2026-12-14",
-   "limitUp": 43.71,
-   "prevClose": 39.74,
-   "amtRatio": 4.5542,
-   "amount": 90444557
+   "buyPrice": 43.78,
+   "cost": 43.78,
+   "shares": 9800,
+   "highWater": 48.08,
+   "signalDate": "2026-12-11",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",
