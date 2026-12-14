@@ -10,8 +10,11 @@
 
 做法：workflow 改「每小时触发一次」，真正的重量级复算由本闸门把关：
   ① 未到当天窗口（ESP 18:40 / CV4 15:05）→ 跳过
-  ② 今天收盘后已经成功复算过（stamp.dataDate == 今天）→ 跳过
-  ③ 今天已尝试 3 次仍没拿到当日数据（非交易日 / 数据源异常）→ 跳过，不再空跑
+  ② 清单已是最新收盘日（stamp/plan 的 dataDate == latest_closed_day(now)）→ 跳过
+     ★12-14 修：原来比的是「== 今天」，导致周一/周末的合法清单（dataDate=上周五）
+       永远判不成立，每天重复跑、且 12-12 周六那次空清单得以覆盖正确清单。
+  ③ 今天已尝试 3 次仍没拿到最新数据（非交易日 / 数据源异常）→ 跳过，不再空跑；
+     ★12-14 加日终兜底：工作日 22:00 后无视该上限，一直试到 24:00（独立 workflow plan-eod.yml 驱动）
   ④ 其余情况才跑
 
 这样无论 GitHub 把这次 schedule 推迟到几点，只要当天有一次落在窗口之后，就一定会补上；
@@ -37,6 +40,30 @@ KINDS = {
               "schema": 3, "window": "1505", "name": "CV4"},
 }
 MAX_ATTEMPTS = 3
+CLOSE_HM = "1505"   # 工作日收盘数据可得时点（与 KINDS 里 cv4 的 window 对齐）
+EOD_HM = "2200"     # 日终兜底起点：此后无视 attempts 上限，一直试到 24:00
+
+
+def latest_closed_day(now):
+    """此刻「应该已可拿到日线」的最新交易日。
+
+    为什么不能直接用 date.today()（12-14 实测暴露）：
+      gate 原来判「成功」的条件是 stamp.dataDate == 今天。但非当日收盘后，
+      最新可得日线本来就不是今天——
+        · 周一 09:00 前：最新日线是上周五；
+        · 周六/周日：仍是上周五。
+      于是每到周一（以及整个周末），周一凌晨 dawn_ok 跑成功后，dataDate 仍是上周五，
+      判据永远不成立 ⇒ 每 5 分钟重跑，直到 attempts 撞满 3 才停手。
+      12-12（周六）那次空清单覆盖正确清单，入口也正是这条判据失灵。
+    所以判据改成「stamp.dataDate 是否已是最新收盘日」。
+    """
+    d = now.date()
+    if d.weekday() < 5 and now.strftime("%H%M") >= CLOSE_HM:
+        return d
+    d -= datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d
 
 
 def _load(fp):
@@ -92,25 +119,31 @@ def main():
         #   把 12-11 20:27 生成的正确清单（002599/603091）覆盖成空，页面待买变空。
         #   周末/盘中的 09:00-18:40 与工作日同样禁止；20:00 后照常补跑（数据同 T-1，幂等）。
         dawn_ok = (args.kind == "espv1" and hm < "0900")
+        # ★12-14：日终兜底。工作日 22:00 后不再因 attempts 上限放弃——本仓 schedule
+        #   实测一天只落地 1~4 次，「试满 3 次停手」在「整天没落地到窗口之后」时等于当天无清单
+        #   （12-10 cv4 唯一一次落地在北京 10:55 < 15:05，整天没出清单，次日 16:57 才补上）。
+        #   周末不启用：没有新数据，放行只会空跑。
+        eod_ok = (hm >= EOD_HM and now.weekday() < 5)
         if not dawn_ok and hm < cfg["window"]:
             reason = "未到 %s 窗口（现在 %s）" % (cfg["window"], now.strftime("%H:%M"))
         else:
             st = _load(cfg["stamp"]) or {}
-            if st.get("date") == today:
-                if str(st.get("dataDate")) == today:
-                    reason = "今日收盘后已成功复算（stamp dataDate=%s）" % st.get("dataDate")
-                elif int(st.get("attempts") or 0) >= MAX_ATTEMPTS:
-                    reason = "今日已尝试 %d 次仍无当日数据（可能非交易日/数据源异常），停止重试" \
-                             % int(st.get("attempts") or 0)
-            # ② 兼容没有 stamp 的旧状态：plan 本身就是今天收盘后产物才跳过
+            lc = latest_closed_day(now).isoformat()
+            if str(st.get("dataDate")) == lc:
+                reason = "已是最新收盘日清单（stamp dataDate=%s）" % lc
+            elif st.get("date") == today and int(st.get("attempts") or 0) >= MAX_ATTEMPTS \
+                    and not eod_ok:
+                reason = "今日已尝试 %d 次仍无最新数据（数据源异常/非交易日），停止重试" \
+                         % int(st.get("attempts") or 0)
+            # ② 兼容没有 stamp 的旧状态：plan 本身就是最新收盘日的产物才跳过
             if reason is None:
                 j = _load(cfg["plan"])
                 if j is not None and j.get("schema") != cfg["schema"]:
                     print("[gate] %s schema=%s ≠ %s → 需要跑"
                           % (cfg["plan"], j.get("schema"), cfg["schema"]))
-                elif j is not None and str(j.get("dataDate")) == today \
-                        and str(j.get("generatedAt") or "")[:10] == today:
-                    reason = "plan 已含今日数据（dataDate=%s，生成于 %s），无需重跑" \
+                elif j is not None and str(j.get("dataDate")) == lc \
+                        and str(j.get("generatedAt") or "")[:10] >= lc:
+                    reason = "plan 已含最新收盘日数据（dataDate=%s，生成于 %s），无需重跑" \
                              % (j.get("dataDate"), j.get("generatedAt"))
 
     run = reason is None

@@ -1,0 +1,191 @@
+name: plan-eod
+
+# ★2026-12-14 新增：清单日终兜底（独立通道，不替代 espv1-plan / cv4-plan 的每 5 分钟主通道）
+#
+# 为什么需要（实测证据，不是假设）：
+#   本仓 schedule 系统性丢弃。espv1-plan 最近 8 天实际落地 1/1/3/2/4/1/2 次每天，
+#   其中 scheduled 只占 9/18（另一半是手动 dispatch）。
+#   cv4-plan 12-10 那天全世界只落地 1 次（北京 10:55 < 15:05 窗口）⇒ 整天没有清单，
+#   次日 16:57 才补上。这就是「整天没有任何一次落在窗口之后」的真实样本。
+#   主通道的 gate「试满 3 次停手」救不了它——一天根本没有 4 次机会。
+#
+# 做法：北京 22:20 / 23:00 各一条独立 cron（UTC 14:20 / 15:00），对 ESP-V1 与 CV4 各判一次；
+#   plan_gate 同步加 eod_ok：工作日 22:00 后无视 attempts 上限，一直试到 24:00。
+#   两条 cron ⇒ 即使主通道当天全被丢弃，这里还有 2 次独立机会。
+#
+# 为什么不排到 23:20 之后：引擎跑完可能跨日（cv4 实测 705s），脚本内部按 today 推交易日
+#   会算成次日、写出错误日期。23:00 起跑 + 25 分钟硬超时，最晚 23:25 收工。
+#
+# 幂等：已出最新收盘日清单则 gate 直接 SKIP，重复触发零成本。
+
+on:
+  schedule:
+    - cron: '20 14 * * 1-5'   # 北京 22:20
+    - cron: '0 15 * * 1-5'    # 北京 23:00
+  workflow_dispatch:          # 手动触发同样受 gate 判定（不强制）
+
+permissions:
+  contents: write
+
+jobs:
+  espv1-eod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: espv1-plan        # 与主通道互斥，排队不取消
+      cancel-in-progress: false
+    env:
+      TZ: Asia/Shanghai
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 闸门（日终兜底判定）
+        id: gate
+        run: |
+          DEC=$(python plan_gate.py --kind espv1 --decide | tail -1)
+          echo "[eod] espv1 decide=$DEC"
+          case "$DEC" in
+            RUN)  echo "run=true"  >> "$GITHUB_OUTPUT" ;;
+            SKIP) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::gate 输出异常（应为 RUN/SKIP）: $DEC"; exit 1 ;;
+          esac
+
+      - name: 生成 ESP-V1 清单（兜底）
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          python espv1_independent.py 2>&1 | tee espv1-daily/data/plan-run.log
+
+      - name: Assert 产出有效
+        if: steps.gate.outputs.run == 'true'
+        run: python assert-plan.py
+
+      - name: 记录本次尝试
+        if: always() && steps.gate.outputs.run == 'true'
+        run: python plan_gate.py --kind espv1 --stamp
+
+      - name: Commit data
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json; do
+            [ -f "$f" ] && git add -f "$f"
+          done
+          if git diff --cached --quiet; then echo "数据无变化"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: espv1 plan $(date +%Y-%m-%d) [eod] [skip ci]"
+          ok=0
+          for i in 1 2 3 4 5; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
+            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then echo "::error::连续 5 次推送失败，数据未上云"; exit 1; fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+          done
+          echo purged
+
+      - name: Commit run log (only on failure)
+        if: failure() && steps.gate.outputs.run == 'true'
+        run: |
+          [ -f espv1-daily/data/plan-run.log ] || exit 0
+          git add -f espv1-daily/data/plan-run.log
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: espv1 plan run log (eod failed) [skip ci]"
+          git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+          git push || true
+
+  cv4-eod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: cv4-plan-v3      # 与主通道互斥，排队不取消
+      cancel-in-progress: false
+    env:
+      TZ: Asia/Shanghai
+      CV4_CAPITAL: '1000000'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 闸门（日终兜底判定）
+        id: gate
+        run: |
+          DEC=$(python plan_gate.py --kind cv4 --decide | tail -1)
+          echo "[eod] cv4 decide=$DEC"
+          case "$DEC" in
+            RUN)  echo "run=true"  >> "$GITHUB_OUTPUT" ;;
+            SKIP) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::gate 输出异常（应为 RUN/SKIP）: $DEC"; exit 1 ;;
+          esac
+
+      - name: 生成 CV4 清单（兜底）
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          mkdir -p cv4-daily/data
+          python cv4_independent.py 2>&1 | tee cv4-daily/data/plan-run.log
+
+      - name: Assert 产出有效
+        if: steps.gate.outputs.run == 'true'
+        run: python assert-cv4.py
+
+      - name: 记录本次尝试
+        if: always() && steps.gate.outputs.run == 'true'
+        run: python plan_gate.py --kind cv4 --stamp
+
+      - name: Commit data
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          for f in cv4-daily/data/plan.json cv4-daily/data/cv4_ledger.json cv4-daily/data/plan-stamp.json; do
+            [ -f "$f" ] && git add -f "$f"
+          done
+          if git diff --cached --quiet; then echo "数据无变化"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: cv4 plan $(date +%Y-%m-%d) [eod] [skip ci]"
+          ok=0
+          for i in 1 2 3 4 5; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
+            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then echo "::error::连续 5 次推送失败，数据未上云"; exit 1; fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          for f in cv4-daily/data/plan.json cv4-daily/data/cv4_ledger.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+          done
+          echo purged
+
+      - name: Commit run log (only on failure)
+        if: failure() && steps.gate.outputs.run == 'true'
+        run: |
+          [ -f cv4-daily/data/plan-run.log ] || exit 0
+          git add -f cv4-daily/data/plan-run.log
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: cv4 plan run log (eod failed) [skip ci]"
+          git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+          git push || true
