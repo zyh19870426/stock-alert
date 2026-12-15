@@ -45,6 +45,8 @@ function httpGet(url, headers, timeout) {
   return new Promise((res, rej) => {
     const req = https.get(url, {
       timeout: timeout || 20000,
+      /* ★2026-12-15：GitHub runner 无 IPv6；固定 IPv4 避免 Happy Eyeballs 先探 AAAA 拖慢/失败 */
+      family: 4,
       headers: Object.assign({
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0'
       }, headers || {})

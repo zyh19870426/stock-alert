@@ -108,6 +108,37 @@ function get(url, timeout, ref) {
 }
 function jget(url, timeout, ref) { return get(url, timeout, ref).then(r => { if (r.s !== 200) throw new Error('HTTP ' + r.s); return JSON.parse(r.body); }); }
 
+/* ★2026-12-15：上交所接口在 GitHub runner 上不稳定（12-14 21:56、12-15 04:39 实测 read ECONNRESET / ETIMEDOUT），
+   且该域名同时有 IPv6(AAAA) 与 IPv4、runner 无 IPv6。固定 family:4 + 同请求重试 4 次（1/2/4s 退避），
+   避免一次连接被重置就让整条「国家队 + 股债」链失败。只用于 query.sse.com.cn。 */
+function sseJget(url, timeout) {
+  return new Promise((resolve, reject) => {
+    const attempt = (n) => {
+      let settled = false;
+      const fail = (e) => {
+        if (settled) return; settled = true;
+        if (n < 4) setTimeout(() => attempt(n + 1), 1000 * Math.pow(2, n - 1));
+        else reject(e);
+      };
+      const q = https.get(url, {
+        family: 4, timeout: timeout || 15000,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Referer': 'http://www.sse.com.cn/' }
+      }, res => {
+        const c = []; res.on('data', d => c.push(d));
+        res.on('end', () => {
+          if (settled) return; settled = true;
+          if (res.statusCode !== 200) return reject(new Error('HTTP ' + res.statusCode));
+          try { resolve(JSON.parse(Buffer.concat(c).toString('utf8'))); } catch (e) { reject(new Error('非JSON: ' + e.message)); }
+        });
+        res.on('error', fail);
+      });
+      q.on('error', fail);
+      q.on('timeout', () => { q.destroy(); fail(new Error('超时 ' + (timeout || 15000) + 'ms')); });
+    };
+    attempt(1);
+  });
+}
+
 /* ★2026-11-28 根治：ETF 份额改用【交易所官方日频份额】，弃用 push2test 冻结快照。
  * 旧逻辑 shares = f116(规模) / f43(价)：push2test 是东财测试环境、快照部分冻结，
  * 11-27 实测把 588000 份额算成 878.27 亿份（上交所官方 1030.71），凭空造出
@@ -119,7 +150,7 @@ async function sseShareMap(dateStr) {
   const url = 'https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L' +
     '&isPagination=true&pageHelp.pageSize=2000&pageHelp.pageNo=1' +
     '&pageHelp.beginPage=1&pageHelp.cacheSize=1&pageHelp.endPage=1&STAT_DATE=' + dateStr;
-  const j = await jget(url, 15000, 'http://www.sse.com.cn/');
+  const j = await sseJget(url, 15000);
   const rows = (j.pageHelp && j.pageHelp.data) || [];
   if (!rows.length) throw new Error('上交所 ' + dateStr + ' 无 ETF 份额数据');
   const map = {};
@@ -139,7 +170,7 @@ async function sseLatestDate() {
   const url = 'https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L' +
     '&isPagination=true&pageHelp.pageSize=1&pageHelp.pageNo=1' +
     '&pageHelp.beginPage=1&pageHelp.cacheSize=1&pageHelp.endPage=1';
-  const j = await jget(url, 15000, 'http://www.sse.com.cn/');
+  const j = await sseJget(url, 15000);
   const row = (j.pageHelp && j.pageHelp.data || [])[0];
   const d = row && row.STAT_DATE;
   return d ? String(d).slice(0, 10) : null;
