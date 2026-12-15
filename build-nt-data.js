@@ -175,10 +175,8 @@ async function sseLatestDate() {
   const d = row && row.STAT_DATE;
   return d ? String(d).slice(0, 10) : null;
 }
-async function szseShare(code) {
-  const url = 'http://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945' +
-    '&TABKEY=tab1&PAGENO=1&txtQueryKeyAndJC=' + code;
-  const j = await jget(url, 15000, 'http://www.szse.cn/market/fund/etf/');
+/* 解析深交所 1945 返回（直连与 r.jina.ai 转发共用） */
+function parseSzse1945(j, code) {
   const d = Array.isArray(j) ? j[0] : null;
   const row = (d && d.data || [])[0];
   if (!row) throw new Error('深交所无 ' + code + ' 份额');
@@ -187,6 +185,34 @@ async function szseShare(code) {
   const vol = Number(strip(row.dqgm).replace(/,/g, ''));
   if (!isFinite(vol)) throw new Error('深交所 ' + code + ' dqgm 非法');
   return { shares: vol / 1e4, date: d.metadata && d.metadata.subname ? String(d.metadata.subname).trim() : null };
+}
+/* ★2026-12-15：GitHub runner 出口直连深交所常失败（12-15 04:42 实测 159919/159922 双失败，
+   回落 push2test 又给出 159919=76.5 亿份 vs 官方 213.1 亿份 的假值，被跳变闸拒写）。
+   实测同 runner 上 r.jina.ai 转发同一接口 200/3.5s，拿到的就是官方 JSON（159919=2,129,151.66 万份）。
+   三层：直连 → r.jina.ai → 调用方 push2test 兜底（仍受跳变闸约束）。 */
+async function szseShareDirect(code) {
+  const url = 'http://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945' +
+    '&TABKEY=tab1&PAGENO=1&txtQueryKeyAndJC=' + code;
+  const j = await jget(url, 15000, 'http://www.szse.cn/market/fund/etf/');
+  return Object.assign(parseSzse1945(j, code), { src: 'szse' });
+}
+async function szseShareJina(code) {
+  const target = 'http://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945' +
+    '&TABKEY=tab1&PAGENO=1&txtQueryKeyAndJC=' + code;
+  const r = await get('https://r.jina.ai/' + target, 25000, 'https://r.jina.ai/');
+  if (r.s !== 200) throw new Error('jina HTTP ' + r.s);
+  let body = String(r.body || '').trim();
+  const i = body.indexOf('['), k = body.lastIndexOf(']');
+  if (i >= 0 && k > i) body = body.slice(i, k + 1);
+  let j;
+  try { j = JSON.parse(body); } catch (e) { throw new Error('jina 非JSON: ' + body.slice(0, 80)); }
+  return Object.assign(parseSzse1945(j, code), { src: 'szse-via-jina' });
+}
+async function szseShare(code) {
+  let e1, e2;
+  try { return await szseShareDirect(code); } catch (e) { e1 = e; }
+  try { return await szseShareJina(code); } catch (e) { e2 = e; }
+  throw new Error('深交所双通道均失败: 直连(' + e1.message + ') / jina(' + e2.message + ')');
 }
 async function mapLimit(arr, limit, fn) {
   const ret = new Array(arr.length); let i = 0;
@@ -356,7 +382,7 @@ const dstr = ts => { const d = new Date(ts); return d.getFullYear() + '-' + Stri
         if (r.date !== nextDay) throw new Error('份额日期 ' + r.date + ' ∉ {' + dataDay + ',' + nextDay + '}');
         log('   ⚠ ' + e.code + ' 深市日期 ' + r.date + '（沪市 ' + dataDay + '，盘前标记当天）按同日口径采用');
       }
-      return { code: e.code, shares: r.shares, src: 'szse' };
+      return { code: e.code, shares: r.shares, src: r.src || 'szse' };
     } catch (e1) {
       const j = await jget('https://push2test.eastmoney.com/api/qt/stock/get?secid=0.' + e.code +
         '&fields=f43,f116', 12000, 'https://quote.eastmoney.com/');
