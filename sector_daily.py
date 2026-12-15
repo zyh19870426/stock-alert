@@ -33,6 +33,9 @@ PAGE_DAYS = 900               # 页面展示窗口：最长看 2 年，留 2.5 �
 #   页面取多源时靠 (as_of, model) 双键比较，否则先到的旧算法数据会挡住后到的新算法数据
 #   （实测 jsDelivr @main 缓存 12h，新旧口径同日期并存）。改算法必须递增这个号。
 MODEL_REV = "v04-four-factor-refix"
+# 2026-12-15：v05 影子口径并行写入（不改 v04 任何字段）。只做同图对照与后续验证，
+#   不参与页面列表排序；通过后才会切主版本并递增 MODEL_REV。
+SHADOW_MODEL = core.SHADOW_MODEL
 # ★2026-12-10：原来固定从 2021-12-09 起（5 年 ≈ 2.9MB），页面周期选项最长只到 2 年，
 #   多出来的历史纯属拖慢取数：墙内只能靠镜像（gh-proxy）转发，实测 2.9MB 要 18 秒，
 #   窗口收到 2.5 年后约 0.9MB，同一个镜像 5~7 秒就能拿到。
@@ -149,6 +152,21 @@ def main():
                     "total": 0,
                 },
                 "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.FACTOR_META],
+                # v05 影子（只叠加展示/验证，不替换顶层 v04 字段）：
+                #   因子去重 + 有方向成交热度（放量下跌不计热）+ 混合分位（扩展50%+滚动250日50%）
+                "shadow": {
+                    "model": SHADOW_MODEL,
+                    "name": "v05 影子口径",
+                    "status": "shadow",
+                    "method": "四项因子（20日风险调整动量/60日相对沪深300残差动量/一年位置/有方向成交热度）"
+                              "各自按 50%扩展历史分位+50%滚动250日分位计分，等权合成后同法再做一次分位得到0-100影子温度；"
+                              "主展示5日平滑；每天仅使用当天及以前数据；仅作图内对照，不参与列表排序",
+                    "warmup": core.WARMUP,
+                    "pct_window": core.SHADOW_PCT_WINDOW,
+                    "pct_mix": "50%扩展历史分位 + 50%滚动250日分位",
+                    "smooth_window": 5,
+                    "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.SHADOW_FACTOR_META],
+                },
                 # 见顶预警的实测依据（v04 口径全历史自跑，页面直接引用，不在前端写死）
                 "peak_lead": {
                     "threshold": 75,
@@ -176,6 +194,7 @@ def main():
                     raise RuntimeError("行情严重滞后：%s %s 最新 %s，落后 %d 天" % (name, code, last_date, gap))
 
             result = core.calculate_sector(rows, hs_dates, hs_map)
+            shadow = core.calculate_sector_v05(rows, hs_dates, hs_map)
             page_start = (datetime.date.fromisoformat(as_of)
                           - datetime.timedelta(days=PAGE_DAYS)).isoformat()
             idx = [i for i, d in enumerate(result["dates"]) if d >= page_start and result["score"][i] is not None]
@@ -188,6 +207,15 @@ def main():
                 item[key] = [round(result[key][i], 1) for i in idx]
             item["factors"] = {
                 k: [round(result["factors"][k][i], 1) for i in idx] for k in result["factors"]
+            }
+            # v05 影子：与顶层同一批日期对齐（预热略晚的前段填 None，页面折线会自动断开）
+            item["v05"] = {
+                "score": [round(shadow["score"][i], 1) if shadow["score"][i] is not None else None for i in idx],
+                "smooth5": [round(shadow["smooth5"][i], 1) if shadow["smooth5"][i] is not None else None for i in idx],
+                "factors": {
+                    k: [round(shadow["factors"][k][i], 1) if shadow["factors"][k][i] is not None else None for i in idx]
+                    for k in shadow["factors"]
+                },
             }
             # 波动风险：独立读数，不再进温度（v04 已移除 calm 因子）
             item["vol20"] = [
@@ -219,9 +247,11 @@ def main():
                 log("%-6s 份额折算修补 %d 处：%s" % (
                     name, len(result["splits"]),
                     " ".join("%s(%.3f)" % (s["date"], s["ratio"]) for s in result["splits"])))
-            log("%-6s %-8s 平滑%5.1f 原始%5.1f %s  点%d" % (
+            log("%-6s %-8s 平滑%5.1f 原始%5.1f %s  点%d  v05平滑%5s 原始%5s" % (
                 name, code, result["smooth5"][-1], result["score"][-1],
-                core.zone(result["smooth5"][-1]), len(idx)))
+                core.zone(result["smooth5"][-1]), len(idx),
+                ("%.1f" % shadow["smooth5"][-1]) if shadow["smooth5"][-1] is not None else "预热",
+                ("%.1f" % shadow["score"][-1]) if shadow["score"][-1] is not None else "预热"))
     finally:
         bs.logout()
 

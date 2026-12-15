@@ -82,6 +82,28 @@ FACTOR_META = [
 #   ③移除后见顶识别准确度反而提升：见顶后剩余涨幅中位 8.2%→6.3%，领先天数 26→22 日。
 # 波动率 realized_vol20 仍在返回结果中，供页面作为独立「波动风险」读数展示，不再进温度。
 
+# ---------------------------------------------------------------------------
+# v05 影子口径（2026-12-15）：并行计算，不改动 v04 任何字段，页面只叠加对照。
+# 修正两处问题（全历史 35 板块横截面 IC 实测，见 _tests/tmp_sf_v05_study4.py）：
+#   1) 因子重复：v04 的「涨势」与「相对强弱」横截面秩相关 0.949（同窗口减去常数项），
+#      等于 20 日动量占两票。v05 改为：
+#        momentum = 20日收益 / 年化波动20        （风险调整动量）
+#        relative = 60日收益 - beta60*沪深300_60日 （残差动量，主吃相对信息，相关降到 0.49）
+#   2) 成交热度不看方向：旧 volume=成交额/20日均额-1 会把放量下跌也算成"贪婪"。
+#      v05 改为有方向的放量占比：20日窗口内，仅统计「成交额高于其20日均额」的放量日，
+#      按当日涨跌符号分别累计放量幅度，volume = (放量上涨幅度 - 放量下跌幅度) / 总放量幅度。
+#      放量上涨→接近 +1（热），放量下跌→接近 -1（恐慌，不是贪婪），缩量日不参与。
+#   3) 分位窗口：因子分位与合成分位均改为 50% 扩展历史分位 + 50% 滚动 250 日分位。
+# 全历史 20日横截面 IC：v04 +0.016 → v05 +0.047；60日 +0.011 → +0.054（无未来函数）。
+SHADOW_MODEL = "v05-shadow-mixed-directional"
+SHADOW_FACTOR_META = [
+    ("momentum", "涨势", "最近20日涨幅 ÷ 同期年化波动率（风险调整）"),
+    ("relative", "相对强弱", "近60日相对沪深300的残差动量（扣除大盘β）"),
+    ("position", "一年位置", "处在近一年高位还是低位"),
+    ("volume", "成交热度", "20日放量上涨计正、放量下跌计负，缩量不计（有方向）"),
+]
+SHADOW_PCT_WINDOW = 250      # 滚动分位窗口（交易日）
+
 
 def repair_splits(rows, thr=SPLIT_THR):
     """剔除 ETF 份额折算造成的假跳空。
@@ -134,6 +156,37 @@ def expanding_pct(values, warmup=WARMUP):
         else:
             result.append(100.0 * (bisect.bisect_right(seen, value) / len(seen)))
     return result
+
+
+def rolling_pct(values, window=SHADOW_PCT_WINDOW, warmup=WARMUP):
+    """滚动窗口经验分位：只看截至当天的最近 window 个有效值（含当天），不补造历史。
+
+    与 expanding_pct 的区别：扩展分位永远把上市以来所有样本等权，早期高波动年份会长期
+    压着最新读数；滚动窗口更贴近"相对最近一年"的位置。用有序表维护窗口，O(n log w)。
+    """
+    seen = []
+    out = []
+    for i, v in enumerate(values):
+        if v is not None:
+            bisect.insort(seen, v)
+        if i - window >= 0:
+            old = values[i - window]
+            if old is not None:
+                k = bisect.bisect_left(seen, old)
+                if k < len(seen):
+                    seen.pop(k)
+        if v is None or len(seen) < warmup:
+            out.append(None)
+        else:
+            out.append(100.0 * bisect.bisect_right(seen, v) / len(seen))
+    return out
+
+
+def mixed_pct(values, warmup=WARMUP, window=SHADOW_PCT_WINDOW):
+    """混合分位 = 50% 扩展历史分位 + 50% 滚动 window 日分位（两层都只用过去数据）。"""
+    e = expanding_pct(values, warmup)
+    r = rolling_pct(values, window, warmup)
+    return [None if x is None or y is None else 0.5 * x + 0.5 * y for x, y in zip(e, r)]
 
 
 def rolling_mean(values, window):
@@ -229,6 +282,118 @@ def calculate_sector(rows, hs_dates, hs_map, repair=True):
         "position250": position, "volume_ratio": volume_heat,
         "realized_vol20": rv,
         "factors": {key: pct[key] for key, _, _ in FACTOR_META},
+    }
+
+
+def calculate_sector_v05(rows, hs_dates, hs_map, repair=True):
+    """v05 影子口径：因子去重 + 有方向成交热度 + 混合分位（与 v04 并行，不改 v04）。
+
+    输入输出行序与 calculate_sector 完全一致；无未来函数：
+      - 每个因子只用截至当天的价格/成交额/沪深300数据；
+      - 分位只用当天及以前的样本（扩展全历史 + 滚动 250 日各半）。
+    返回的 factors 是四个因子各自的 0~100 分位；score 是合成分再作混合分位的原始温度。
+    """
+    raw_close = [r[4] for r in rows]
+    splits = []
+    if repair:
+        rows, splits = repair_splits(rows)
+    dates = [r[0] for r in rows]
+    closes = [r[4] for r in rows]
+    amounts = [r[5] for r in rows]
+    n = len(rows)
+
+    hs_ret1 = {}
+    hs_ret20 = {}
+    hs_ret60 = {}
+    for i, d in enumerate(hs_dates):
+        if d not in hs_map:
+            continue
+        if i >= 1 and hs_dates[i - 1] in hs_map and hs_map[hs_dates[i - 1]]:
+            hs_ret1[d] = hs_map[d] / hs_map[hs_dates[i - 1]] - 1
+        if i >= 20 and hs_dates[i - 20] in hs_map and hs_map[hs_dates[i - 20]]:
+            hs_ret20[d] = hs_map[d] / hs_map[hs_dates[i - 20]] - 1
+        if i >= 60 and hs_dates[i - 60] in hs_map and hs_map[hs_dates[i - 60]]:
+            hs_ret60[d] = hs_map[d] / hs_map[hs_dates[i - 60]] - 1
+
+    returns = [None] * n
+    for i in range(1, n):
+        if closes[i - 1]:
+            returns[i] = closes[i] / closes[i - 1] - 1
+    vol20 = realized_vol(closes, 20)      # 年化波动率（百分数）
+    amt_ma20 = rolling_mean(amounts, 20)  # 成交额 20 日均（成交额不受份额折算影响）
+
+    momentum = [None] * n   # 20日风险调整动量
+    relative = [None] * n   # 60日残差动量（对沪深300）
+    position = [None] * n   # 一年区间位置
+    volume_heat = [None] * n  # 有方向成交热度（放量上涨 - 放量下跌）
+    for i in range(20, n):
+        r20 = closes[i] / closes[i - 20] - 1 if closes[i - 20] else None
+        if r20 is not None and vol20[i]:
+            momentum[i] = r20 / (vol20[i] / 100.0)
+        window = closes[max(0, i - 249):i + 1]
+        low, high = min(window), max(window)
+        position[i] = (closes[i] - low) / (high - low) if high > low else 0.5
+
+        # 有方向成交热度：只看放量日（成交额 > 自身20日均额），按涨跌符号累计放量幅度
+        up_surge = 0.0
+        dn_surge = 0.0
+        for k in range(i - 19, i + 1):
+            base = amt_ma20[k]
+            rk = returns[k]
+            if not base or rk is None:
+                continue
+            ex = amounts[k] / base - 1
+            if ex > 0:
+                if rk > 0:
+                    up_surge += ex
+                elif rk < 0:
+                    dn_surge += ex
+        total_surge = up_surge + dn_surge
+        volume_heat[i] = (up_surge - dn_surge) / total_surge if total_surge > 0 else 0.0
+
+        # 60日相对沪深300残差动量：r60 - beta60 * hs_r60（beta 用近60日双方日收益回归）
+        d = dates[i]
+        if i >= 60 and d in hs_ret60 and closes[i - 60]:
+            xs = []
+            ys = []
+            for k in range(i - 59, i + 1):
+                rk = returns[k]
+                hk = hs_ret1.get(dates[k])
+                if rk is not None and hk is not None:
+                    xs.append(hk)
+                    ys.append(rk)
+            if len(xs) >= 30:
+                mx = sum(xs) / len(xs)
+                my = sum(ys) / len(ys)
+                vx = sum((x - mx) ** 2 for x in xs)
+                if vx > 0:
+                    beta = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / vx
+                    relative[i] = (closes[i] / closes[i - 60] - 1) - beta * hs_ret60[d]
+
+    raw = {
+        "momentum": momentum,
+        "relative": relative,
+        "position": position,
+        "volume": volume_heat,
+    }
+    pct = {key: mixed_pct(values) for key, values in raw.items()}
+    composite = [None] * n
+    for i in range(n):
+        vals = [pct[key][i] for key, _, _ in SHADOW_FACTOR_META]
+        if all(v is not None for v in vals):
+            composite[i] = mean(vals)
+    score = mixed_pct(composite)
+    smooth5 = rolling_mean_valid(score, 5)
+    return {
+        "model": SHADOW_MODEL,
+        "dates": dates,
+        "score": score,
+        "smooth5": smooth5,
+        "comp_raw": composite,
+        "close": closes,
+        "close_raw": raw_close,
+        "splits": splits,
+        "factors": pct,
     }
 
 
