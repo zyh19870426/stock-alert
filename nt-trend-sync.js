@@ -24,6 +24,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const https = require('https');
 const { spawnSync } = require('child_process');
 
 const DIR = __dirname;
@@ -45,24 +46,36 @@ function readTrend() {
  * ★2026-12-15：单次探测（25s）在一次 GitHub runner 网络抖动上就会把整轮同步判死
  *   （12-14 21:56 实测 checkErr="fetch failed"，之后 14 小时再无触发 ⇒ 数据停在 12-11）。
  *   改为同一轮内重试 3 次（间隔 3s/6s），并把底层 cause 带进 stamp 便于排查。 */
-async function sseLatestOnce() {
-  try {
-    const r = await fetch(SSE, {
+/* ★2026-12-15：查询上交所必须固定 IPv4（family:4）+ 同轮重试 3 次。
+ *   实测 query.sse.com.cn 同时有 AAAA(2400:8200:...) 与 A(202.122.113.77)，而 GitHub runner 没有 IPv6：
+ *   全局 fetch(undici) 先连 IPv6 ⇒ 每次 ~8s ETIMEDOUT（12-14 21:56 与 12-15 12:34 两次实测 checkErr=ETIMEDOUT），
+ *   而同仓 build-nt-data.js / nt-trend-build.js 用 https.get（自动回退 IPv4）同一时段却能连通上交所。
+ *   ⇒ 探测改用 https.get + family:4，不再让整条同步被 IPv6 黑洞判死。 */
+function sseLatestOnce() {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (o) => { if (!done) { done = true; resolve(o); } };
+    const req = https.get(SSE, {
+      family: 4,
       headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'http://www.sse.com.cn/' },
-      signal: AbortSignal.timeout(25000)
+      timeout: 25000
+    }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return fin({ ok: false, err: 'HTTP ' + res.statusCode }); }
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const d = (j.pageHelp && j.pageHelp.data && j.pageHelp.data[0])
+            || (j.result && j.result[0]) || {};
+          const date = d.STAT_DATE || '';
+          fin(date ? { ok: true, date } : { ok: false, err: '响应里没有 STAT_DATE' });
+        } catch (e) { fin({ ok: false, err: '非JSON: ' + e.message }); }
+      });
     });
-    if (!r.ok) return { ok: false, err: 'HTTP ' + r.status };
-    const j = await r.json();
-    const d = (j.pageHelp && j.pageHelp.data && j.pageHelp.data[0])
-      || (j.result && j.result[0]) || {};
-    const date = d.STAT_DATE || '';
-    return date ? { ok: true, date } : { ok: false, err: '响应里没有 STAT_DATE' };
-  } catch (e) {
-    let why = e.name === 'TimeoutError' ? '超时 25s' : e.message;
-    const code = e.cause && (e.cause.code || e.cause.message);
-    if (code && String(why).indexOf(String(code)) < 0) why += ' (' + code + ')';
-    return { ok: false, err: why };
-  }
+    req.on('timeout', () => { req.destroy(); fin({ ok: false, err: '超时 25s' }); });
+    req.on('error', (e) => fin({ ok: false, err: e.message + (e.code ? ' (' + e.code + ')' : '') }));
+  });
 }
 async function sseLatest() {
   let last = null;
