@@ -335,8 +335,8 @@ const dstr = ts => { const d = new Date(ts); return d.getFullYear() + '-' + Stri
       return { code: e.code, shares: v / p / 1e8, src: 'push2test-fallback' };
     }
   });
-  const szMap = {};
-  szRes.forEach(r => { if (r && r.code && !r.__err) szMap[r.code] = r.shares; });
+  const szMap = {}, szSrc = {};
+  szRes.forEach(r => { if (r && r.code && !r.__err) { szMap[r.code] = r.shares; szSrc[r.code] = r.src || 'szse'; } });
   const szBad = szRes.filter(r => r && r.__err).map(r => r.code + ':' + r.__err).join(' | ');
   if (szBad) log('   ⚠ 深市份额取数失败：' + szBad);
   /* 3) 组装：份额 × 价 = 规模。任一缺失即该只失败，最后按安全闸判定 */
@@ -347,7 +347,7 @@ const dstr = ts => { const d = new Date(ts); return d.getFullYear() + '-' + Stri
       return { code: e.code, name: e.name, __err: '份额=' + share + ' 价=' + price };
     }
     const val = share * price * 1e8; /* 元 */
-    return { code: e.code, name: e.name, price: price, val: val, shares: share };
+    return { code: e.code, name: e.name, price: price, val: val, shares: share, src: e.mkt === 1 ? 'sse' : (szSrc[e.code] || 'szse') };
   });
   const snapOk = snap.filter(s => s.shares > 0);
   /* ★安全闸：交易所份额是全仓真值，缺一只就会让篮子总和偏小、净申购虚高。
@@ -364,16 +364,26 @@ const dstr = ts => { const d = new Date(ts); return d.getFullYear() + '-' + Stri
   try { prevDaily = JSON.parse(fs.readFileSync(DAILY, 'utf8')); } catch (e) { }
   if (prevDaily.dates && prevDaily.dates.length) {
     const lastIdx = prevDaily.dates.length - 1;
-    const jumps = [];
+    const jumps = [], offJumps = [];
     snap.forEach(s => {
       const arr = (prevDaily.shares || {})[s.code];
       const prev = arr && arr[lastIdx];
       if (prev > 0) {
         const chg = (s.shares - prev) / prev;
-        if (Math.abs(chg) > 0.30) jumps.push(s.code + ' ' + prev.toFixed(1) + '→' + s.shares.toFixed(1) + ' (' + (chg * 100).toFixed(0) + '%)');
+        /* ★2026-12-15 修：原闸不看份额来源，把「交易所官方口径的真实大额申购」也拒了。
+           实测 159922(嘉实中证500ETF) 12-09 32.8 亿份 → 12-14 50.3 亿份（+53%，深交所官方 1945 当前规模
+           502,667.67 万份，期间价格 2.65→2.67 无折算），是真实大额申购 —— 正是本模块要捕捉的信号，
+           却从 12-10 起把 nt-daily/nt-data 连续 4 次构建拦死（档案停在 12-09）。
+           新口径：官方源(sse/szse)的跳变只告警、照常入档；只有 push2test 反推/兜底(src=push2test-fallback)
+           的 >30% 跳变仍视为源错误拒写（保留原防「push2test 冻结快照」的初衷）。 */
+        if (Math.abs(chg) > 0.30) {
+          const msg = s.code + ' ' + prev.toFixed(1) + '→' + s.shares.toFixed(1) + ' (' + (chg * 100).toFixed(0) + '%) [' + s.src + ']';
+          if (s.src === 'push2test-fallback') offJumps.push(msg); else jumps.push(msg);
+        }
       }
     });
-    if (jumps.length) throw new Error('份额异常跳变 >30%，拒绝写入（疑似数据源口径错误）: ' + jumps.join(' | '));
+    if (offJumps.length) throw new Error('份额异常跳变 >30%（非官方源，疑似数据源口径错误），拒绝写入: ' + offJumps.join(' | '));
+    if (jumps.length) log('   ⚠ 官方源确认大额跳变（按真实申赎入档，请结合公告判断是否折算）: ' + jumps.join(' | '));
   }
   const snapTotalShares = snapOk.reduce((s, x) => s + x.shares, 0);
   const snapTotalVal = snapOk.reduce((s, x) => s + x.val, 0) / 1e8;

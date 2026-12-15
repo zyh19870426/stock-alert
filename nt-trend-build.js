@@ -195,18 +195,21 @@ function md5ish(s) { return String(s).length + ':' + String(s).slice(0, 24); }
   }
   if (emptyDays.length) log('   ⚠ ' + emptyDays.length + ' 天无披露数据（未开盘/未披露），用前值填充');
 
-  /* ★2026-11-30 提前到 21:10 后的硬闸：最新交易日若当日份额未披露，
-     直接 ffill 会把前一日份额写成"当日 0 净申赎"的假信号。
-     增量模式下若末日既无新拉数据也无档案数据 ⇒ 跳过写出，保留旧档案（等次日补）。 */
-  if (!FULL) {
+  /* ★2026-12-15 修：尾部未披露日「裁掉」而不是整轮不写。
+     原写法只要最后一天（当天指数K线 15:00 后就会出现）份额没披露就 exit(0) 不写盘，
+     导致披露前的每次构建都白跑、sync 判构建失败；披露后又得等下一次触发。
+     新写法：末尾「既没新拉数据、也不在档案里」的交易日裁掉，档案只写到最新已披露日
+     （不对未披露日做 ffill，不会造出 0 净申赎假信号）。 */
+  while (dates.length > 0) {
     const lastDay = dates[dates.length - 1];
     const fetchedHit = fetched[lastDay] && Object.keys(fetched[lastDay]).length > 0;
     const knownHit = knownMap[lastDay] && Object.keys(knownMap[lastDay]).length > 0;
-    if (!fetchedHit && !knownHit) {
-      log('⚠ 最新交易日 ' + lastDay + ' 当日份额未披露，拒绝用前值填充冒充当日净申赎 → 跳过写出，保留既有档案');
-      process.exit(0);
-    }
+    if (fetchedHit || knownHit) break;
+    log('⚠ 交易日 ' + lastDay + ' 份额未披露/未取到，剔除该日（档案只写到最新已披露日，不用前值冒充）');
+    dates.pop();
   }
+  idx.length = dates.length;
+  if (!dates.length) throw new Error('没有已披露份额的交易日，拒绝写出');
 
   /* ---- 4. 合成份额矩阵（缺失 ffill） ---- */
   const shares = {}; ETFS.forEach(e => shares[e.code] = []);

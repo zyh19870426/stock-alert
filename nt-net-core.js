@@ -231,19 +231,33 @@
     });
   }
 
-  function staleDays(asOf) {
+  function staleDays(asOf, nowMs) {
     if (!asOf) return 0;
     var t = new Date(asOf + 'T00:00:00Z').getTime();
     if (isNaN(t)) return 0;
-    return Math.floor((Date.now() - t) / 864e5);
+    return Math.floor(((nowMs || Date.now()) - t) / 864e5);
   }
-  function isStale(asOf) { return staleDays(asOf) > STALE_LIMIT; }
+  function isStale(asOf, nowMs) { return staleDays(asOf, nowMs) > STALE_LIMIT; }
 
   /* 统一的陈旧告警文案，两页共用，避免各写一套阈值/措辞 */
-  function staleMsg(asOf) {
-    var ds = staleDays(asOf);
+  function staleMsg(asOf, nowMs) {
+    var ds = staleDays(asOf, nowMs);
     if (ds <= STALE_LIMIT) return '';
     return '⚠ 数据已落后 ' + ds + ' 天（云端构建可能失败）· 截至 ' + (asOf || '');
+  }
+
+  /* 应已拿到的最新交易日：北京时区「今天」之前最近的一个工作日（不含今天）。
+     口径：份额在 T 日盘后披露（常到晚间），所以不要求「当天」；但到了第二天，
+     前一个交易日的数据就应当已经在档案里（周一 00:00 应已含上周五）。
+     ★2026-12-15 新增：12-15 12:00 线上 asOf=12-11（周五），stamp 四条旧判据全未触发：
+       sseLatest 也是 12-11、checkOk=false 只 22h（<48h）、checkedAt 22h（<48h）、
+       staleDays=4（未 >4）⇒ 页面显示「正常」，实际缺 12-14 一整个交易日。
+     节假日无日历会误报——文案带「如遇休市可忽略」，只报警不阻断。 */
+  function expectedLatestDay(nowMs) {
+    var b = new Date((nowMs || Date.now()) + 8 * 3600e3);
+    var d = new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate()));
+    do { d.setUTCDate(d.getUTCDate() - 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+    return d.toISOString().slice(0, 10);
   }
 
   /* 把 stamp 翻译成「页面该显示什么」，返回 {text, warn}。
@@ -262,14 +276,16 @@
    * 周末不判 ②③：周五晚跑完到周一之间本来就没有构建窗口，报了是噪音。 */
   var LINK_LIMIT_H = 48;
 
-  function hoursSince(iso) {
+  function hoursSince(iso, nowMs) {
     if (!iso) return -1;
     var t = new Date(iso).getTime();
     if (isNaN(t)) return -1;
-    return (Date.now() - t) / 36e5;
+    return ((nowMs || Date.now()) - t) / 36e5;
   }
-  function isWeekend() {
-    var d = new Date().getDay();
+  function isWeekend(nowMs) {
+    /* 按北京时区判周末（客户端时区可能不同；nowMs 供单测注入） */
+    var b = new Date((nowMs || Date.now()) + 8 * 3600e3);
+    var d = b.getUTCDay();
     return d === 0 || d === 6;
   }
   function fmtAt(iso) {
@@ -280,7 +296,7 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  function stampMsg(s) {
+  function stampMsg(s, nowMs) {
     if (!s) return { text: '', warn: false };
     var asOf = s.asOf || '';
 
@@ -289,21 +305,30 @@
       return { text: '⚠ 上交所已披露 ' + s.sseLatest + '，云端仍停在 ' + asOf + '（构建未成功，等自动重试）', warn: true };
     }
 
-    if (!isWeekend()) {
+    /* ①-b 按「应得交易日」判定（2026-12-15）：不依赖云端探到 sseLatest，也不等 4 天/48h。
+     *   只要到了工作日、前一交易日的数据还没进档案，就立刻显示落后。 */
+    if (asOf) {
+      var exp = expectedLatestDay(nowMs);
+      if (asOf < exp) {
+        return { text: '⚠ 数据落后：应已更新至 ' + exp + '，当前仍停在 ' + asOf + '（如遇休市可忽略）', warn: true };
+      }
+    }
+
+    if (!isWeekend(nowMs)) {
       /* ② 连续问不到上交所 */
-      var hOk = hoursSince(s.lastOkAt);
+      var hOk = hoursSince(s.lastOkAt, nowMs);
       if (s.checkOk === false && hOk > LINK_LIMIT_H) {
         return { text: '⚠ 已 ' + Math.round(hOk) + ' 小时没能核对上交所披露状态（' + (s.checkErr || '接口不可达') + '）· 数据截至 ' + asOf, warn: true };
       }
       /* ③ 没人跑过整条链路 */
-      var hChk = hoursSince(s.checkedAt);
+      var hChk = hoursSince(s.checkedAt, nowMs);
       if (hChk > LINK_LIMIT_H) {
         return { text: '⚠ 数据链路已 ' + Math.round(hChk) + ' 小时未运行（云端定时没触发 · 本机也没开）· 数据截至 ' + asOf, warn: true };
       }
     }
 
     /* ④ 自然日兜底 */
-    var m = staleMsg(asOf);
+    var m = staleMsg(asOf, nowMs);
     return m ? { text: m, warn: true } : { text: '', warn: false };
   }
 
@@ -312,6 +337,7 @@
     req: req, pickLatest: pickLatest, genOf: genOf, load: load, fetchStamp: fetchStamp,
     commitSha: commitSha, shaUrl: shaUrl, watch: watch, resetAll: resetAll,
     staleDays: staleDays, isStale: isStale, staleMsg: staleMsg, stampMsg: stampMsg,
+    expectedLatestDay: expectedLatestDay,
     STALE_LIMIT: STALE_LIMIT, TIMEOUT_MS: TIMEOUT_MS, SHA_TTL: SHA_TTL,
     get repo() { return repo; }
   };

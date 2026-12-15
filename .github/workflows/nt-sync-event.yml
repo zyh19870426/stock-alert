@@ -1,0 +1,107 @@
+name: nt-sync-event
+
+# 国家队份额 / 每天的钱（nt-trend.json）事件驱动同步（2026-12-15 新增）
+#
+# ★为什么新建这条：本仓 GitHub schedule 长期只落地 1~2 次/天、且会整段丢失。
+#   12-14 全天只有两次机会：19:30（上交所披露未出）与 21:56（runner 连不上上交所 fetch failed），
+#   之后 14 小时没有任何触发 ⇒ 数据停在 12-11，12-14 的份额始终没建出来。
+#   单靠改 cron / 加 per-run 重试，仍赌「那一次能否落在披露之后且网络通」。
+#
+# ★机制：workflow_run 是**事件触发**（别的 workflow 一完成就触发），不吃 schedule 的延迟/丢弃。
+#   本仓每天有 20+ 次 workflow 完成事件，分布在傍晚到次日；任何一个完成都给 sync 一次机会，
+#   多轮独立机会互相兜底，才算不再靠运气。
+#   nt-trend-sync.js 幂等：无新披露时 1 个请求秒退；没有新数据就只刷新 stamp 的 checkedAt。
+on:
+  workflow_run:
+    workflows:
+      - fng-daily
+      - flow-daily
+      - flow-watchdog
+      - leverage-history-daily
+      - margin-daily
+      - nt-trbond-daily
+      - nt-trend-daily
+      - nt-hourly-sync
+      - espv1-plan
+      - cv4-plan
+      - sector-fng-daily
+      - style-daily
+      - stock-monitor
+      - rotation-daily
+      - signals-daily
+      - plan-eod
+      - heartbeat
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nt-sync-event
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sync 份额趋势 + 板块敞口（幂等，探测失败自动重试）
+        continue-on-error: true
+        run: node nt-trend-sync.js
+
+      # sync 用 continue-on-error 是为了保证 stamp/commit 一定跑完；
+      # 必须显式报红，否则「构建失败但全绿」= 静默失败。
+      - name: Assert 构建成功（失败必须红灯）
+        if: always()
+        run: |
+          node -e '
+            const fs=require("fs");
+            let s={};
+            try{ s=JSON.parse(fs.readFileSync("nt-stamp.json","utf8")); }catch(e){ console.error("FAIL: 读不到 nt-stamp.json"); process.exit(1); }
+            console.log("stamp", JSON.stringify(s));
+            if(s.build==="fail"){ console.error("FAIL: 份额构建失败（上交所已披露 "+(s.sseLatest||"?")+"，档案停在 "+(s.asOf||"空")+"）"); process.exit(1); }
+            if(s.build==="sector-fail"){ console.error("FAIL: 板块敞口构建未通过校验"); process.exit(1); }
+            if(s.checkOk===false){ console.error("WARN: 本次未能核对上交所披露状态："+(s.checkErr||"未知")); }
+          '
+
+      - name: Commit data
+        if: always()
+        run: |
+          for f in nt-trend.json nt-sector.json nt-stamp.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then
+            echo "数据无变化"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: event sync nt-trend [skip ci]"
+          ok=0
+          for i in 1 2 3; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），先合并远端再重试"
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin main || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::连续 3 次推送失败，数据未上云"
+            exit 1
+          fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: always()
+        run: |
+          for f in nt-trend.json nt-sector.json nt-stamp.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+            echo "purged $f"
+          done

@@ -41,8 +41,11 @@ function readTrend() {
   }
 }
 
-/* 探上交所最新披露日。失败必须能被区分出来（返回 ok:false），不能当成"没有新数据"。 */
-async function sseLatest() {
+/* 探上交所最新披露日。失败必须能被区分出来（返回 ok:false），不能当成"没有新数据"。
+ * ★2026-12-15：单次探测（25s）在一次 GitHub runner 网络抖动上就会把整轮同步判死
+ *   （12-14 21:56 实测 checkErr="fetch failed"，之后 14 小时再无触发 ⇒ 数据停在 12-11）。
+ *   改为同一轮内重试 3 次（间隔 3s/6s），并把底层 cause 带进 stamp 便于排查。 */
+async function sseLatestOnce() {
   try {
     const r = await fetch(SSE, {
       headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'http://www.sse.com.cn/' },
@@ -55,8 +58,23 @@ async function sseLatest() {
     const date = d.STAT_DATE || '';
     return date ? { ok: true, date } : { ok: false, err: '响应里没有 STAT_DATE' };
   } catch (e) {
-    return { ok: false, err: e.name === 'TimeoutError' ? '超时 25s' : e.message };
+    let why = e.name === 'TimeoutError' ? '超时 25s' : e.message;
+    const code = e.cause && (e.cause.code || e.cause.message);
+    if (code && String(why).indexOf(String(code)) < 0) why += ' (' + code + ')';
+    return { ok: false, err: why };
   }
+}
+async function sseLatest() {
+  let last = null;
+  for (let i = 1; i <= 3; i++) {
+    last = await sseLatestOnce();
+    if (last.ok) return last;
+    if (i < 3) {
+      log('⚠ 上交所探测第 ' + i + ' 次失败：' + last.err + '，' + (i * 3) + 's 后重试');
+      await new Promise(res => setTimeout(res, i * 3000));
+    }
+  }
+  return last;
 }
 
 /* 写 stamp —— 唯一允许写 nt-stamp.json 的地方。
