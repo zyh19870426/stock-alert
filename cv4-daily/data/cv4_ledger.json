@@ -1,6 +1,6 @@
 {
  "version": "1.0",
- "asOf": "2026-12-14",
+ "asOf": "2026-12-15",
  "watch": {
   "600894": {
    "name": "广日股份",
@@ -90,14 +90,6 @@
    "expireDate": "2026-12-25",
    "channel": "hs300"
   },
-  "300915": {
-   "name": "海融科技",
-   "refDate": "2026-12-14",
-   "trigDate": "2026-12-14",
-   "refPrice": 24.43,
-   "expireDate": "2026-12-28",
-   "channel": "cold"
-  },
   "600007": {
    "name": "中国国贸",
    "refDate": "2026-12-14",
@@ -122,14 +114,6 @@
    "expireDate": "2026-12-28",
    "channel": "cold"
   },
-  "600861": {
-   "name": "北京人力",
-   "refDate": "2026-12-14",
-   "trigDate": "2026-12-14",
-   "refPrice": 14.6,
-   "expireDate": "2026-12-28",
-   "channel": "cold"
-  },
   "600028": {
    "name": "中国石化",
    "refDate": "2026-12-14",
@@ -144,6 +128,22 @@
    "trigDate": "2026-12-14",
    "refPrice": 5.4,
    "expireDate": "2026-12-28",
+   "channel": "hs300"
+  },
+  "002687": {
+   "name": "乔治白",
+   "refDate": "2026-12-15",
+   "trigDate": "2026-12-15",
+   "refPrice": 6.83,
+   "expireDate": "2026-12-29",
+   "channel": "cold"
+  },
+  "600795": {
+   "name": "国电电力",
+   "refDate": "2026-12-15",
+   "trigDate": "2026-12-15",
+   "refPrice": 5.39,
+   "expireDate": "2026-12-29",
    "channel": "hs300"
   }
  },
