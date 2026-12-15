@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-14T22:26:38+08:00",
- "elapsedSec": 1071.3,
- "dataDate": "2026-12-14",
- "targetDate": "2026-12-15",
- "today": "2026-12-14",
+ "generatedAt": "2026-12-15T19:52:10+08:00",
+ "elapsedSec": 1008.2,
+ "dataDate": "2026-12-15",
+ "targetDate": "2026-12-16",
+ "today": "2026-12-15",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-14 22:26:37",
+  "bjNow": "2026-12-15 19:52:10",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -40,70 +40,83 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-14",
-  "paused": true,
-  "zbMa": 0.4128403519532046,
-  "premLag": 0.001959562241738777,
+  "date": "2026-12-15",
+  "paused": false,
+  "zbMa": 0.4169529060657588,
+  "premLag": -0.002422128307082717,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.5675675675675675,
-  "boardCount": 52,
-  "regToday": 0.25396825396825395,
-  "regThr": 0.25,
-  "regHit": true
+  "zbRateToday": 0.4805194805194805,
+  "boardCount": 44,
+  "regToday": 0.15384615384615385,
+  "regThr": 0.25301204819277107,
+  "regHit": false
  },
- "candidates": [],
- "positions": [
+ "candidates": [
   {
-   "code": "002599",
-   "sym": "sz002599",
-   "name": "盛通股份",
-   "shares": 71900,
-   "cost": 5.98,
-   "costC": 598,
-   "highWater": 6.29,
-   "highWaterC": 629,
-   "entryDate": "2026-12-14",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 4.78,
-   "stopC": 478,
-   "trail": 5.03,
-   "trailC": 503,
+   "code": "002480",
+   "sym": "sz002480",
+   "name": "新筑股份",
+   "amtRatio": 7.3248,
+   "amount": 192697475,
+   "amountYi": 1.93,
+   "lbc": 1,
+   "close": 5.64,
+   "prevClose": 5.13,
+   "limitUp": 5.64,
+   "limitDown": 4.62,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   },
   {
-   "code": "603091",
-   "sym": "sh603091",
-   "name": "众鑫股份",
-   "shares": 9800,
-   "cost": 43.78,
-   "costC": 4378,
-   "highWater": 48.08,
-   "highWaterC": 4808,
-   "entryDate": "2026-12-14",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 35.02,
-   "stopC": 3502,
-   "trail": 38.46,
-   "trailC": 3846,
+   "code": "002576",
+   "sym": "sz002576",
+   "name": "通达动力",
+   "amtRatio": 5.9244,
+   "amount": 203544695,
+   "amountYi": 2.04,
+   "lbc": 1,
+   "close": 14.67,
+   "prevClose": 13.34,
+   "limitUp": 14.67,
+   "limitDown": 12.01,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   }
  ],
+ "positions": [],
  "ledger": {
-  "asOf": "2026-12-14",
-  "pending": [],
+  "asOf": "2026-12-15",
+  "pending": [
+   {
+    "code": "002480",
+    "name": "新筑股份",
+    "signalDate": "2026-12-15",
+    "buyDate": "2026-12-16",
+    "limitUp": 5.64,
+    "prevClose": 5.13,
+    "amtRatio": 7.3248,
+    "amount": 192697475
+   },
+   {
+    "code": "002576",
+    "name": "通达动力",
+    "signalDate": "2026-12-15",
+    "buyDate": "2026-12-16",
+    "limitUp": 14.67,
+    "prevClose": 13.34,
+    "amtRatio": 5.9244,
+    "amount": 203544695
+   }
+  ],
   "closed": [
    {
     "code": "600983",
@@ -146,11 +159,39 @@
     "shares": 50000,
     "pnlAmt": 33500.0,
     "auto": true
+   },
+   {
+    "code": "002599",
+    "name": "盛通股份",
+    "buyDate": "2026-12-14",
+    "sellDate": "2026-12-15",
+    "buyPrice": 5.98,
+    "sellPrice": 5.99,
+    "reason": "断板",
+    "pnlPct": 0.17,
+    "heldDays": 1,
+    "shares": 71900,
+    "pnlAmt": 719.0,
+    "auto": true
+   },
+   {
+    "code": "603091",
+    "name": "众鑫股份",
+    "buyDate": "2026-12-14",
+    "sellDate": "2026-12-15",
+    "buyPrice": 43.78,
+    "sellPrice": 46.5,
+    "reason": "断板",
+    "pnlPct": 6.21,
+    "heldDays": 1,
+    "shares": 9800,
+    "pnlAmt": 26656.0,
+    "auto": true
    }
   ],
   "events": [
-   "买入 002599 盛通股份：2026-12-14 开盘 5.98 × 71900股",
-   "买入 603091 众鑫股份：2026-12-14 开盘 43.78 × 9800股"
+   "卖出 002599 盛通股份：2026-12-15 5.99（断板，+0.17%，持有1日）",
+   "卖出 603091 众鑫股份：2026-12-15 46.50（断板，+6.21%，持有1日）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
