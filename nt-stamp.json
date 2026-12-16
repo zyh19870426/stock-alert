@@ -1,1 +1,1 @@
-{"generatedAt":"2026-12-15T19:03:47.470Z","asOf":"2026-12-15","days":726,"sseLatest":"2026-12-15","checkedAt":"2026-12-16T06:59:06.835Z","checkOk":true,"lastOkAt":"2026-12-16T06:59:06.835Z","build":"skipped"}
+{"generatedAt":"2026-12-15T19:03:47.470Z","asOf":"2026-12-15","days":726,"sseLatest":"2026-12-15","checkedAt":"2026-12-16T07:01:35.652Z","checkOk":false,"lastOkAt":"2026-12-16T06:59:06.835Z","checkErr":"read ECONNRESET (ECONNRESET)","build":"skipped"}
