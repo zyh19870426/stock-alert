@@ -3,10 +3,10 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-15T15:55:10+08:00",
+ "generatedAt": "2026-12-16T15:27:04+08:00",
  "dataDate": "2026-12-15",
  "targetDate": "2026-12-16",
- "elapsedSec": 713.6,
+ "elapsedSec": 601.5,
  "gate": {
   "open": false,
   "benchPrevClose": 3998.26,
@@ -240,10 +240,7 @@
   }
  ],
  "closed": [],
- "notes": [
-  "300915 回踩触发但闸门【关】→ 机会作废",
-  "600861 回踩触发但闸门【关】→ 机会作废"
- ],
+ "notes": [],
  "ledger": {
   "asOf": "2026-12-15",
   "positions": 0,
