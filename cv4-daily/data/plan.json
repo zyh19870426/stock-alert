@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-16T15:27:04+08:00",
- "dataDate": "2026-12-15",
- "targetDate": "2026-12-16",
- "elapsedSec": 601.5,
+ "generatedAt": "2026-12-16T22:49:24+08:00",
+ "dataDate": "2026-12-16",
+ "targetDate": "2026-12-17",
+ "elapsedSec": 780.9,
  "gate": {
   "open": false,
-  "benchPrevClose": 3998.26,
-  "benchMA60": 4143.48,
-  "note": "沪深300 前收 3998.26 MA60 4143.48 → 关"
+  "benchPrevClose": 3991.33,
+  "benchMA60": 4135.33,
+  "note": "沪深300 前收 3991.33 MA60 4135.33 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,7 +23,7 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1158244.6638983996,
+ "q33": 1156112.275639998,
  "dataHealth": {
   "poolTotal": 4424,
   "scanned": 4355,
@@ -35,22 +35,43 @@
   "hs300": 283
  },
  "signals": {
-  "cold": 1,
+  "cold": 4,
   "hs300": 1,
   "list": [
    {
-    "code": "002687",
-    "name": "乔治白",
-    "refDate": "2026-12-15",
-    "refPrice": 6.83,
-    "dd": -3.12
+    "code": "002216",
+    "name": "三全食品",
+    "refDate": "2026-12-16",
+    "refPrice": 12.84,
+    "dd": -7.82
    },
    {
-    "code": "600795",
-    "name": "国电电力",
-    "refDate": "2026-12-15",
-    "refPrice": 5.39,
-    "dd": -5.44
+    "code": "002991",
+    "name": "甘源食品",
+    "refDate": "2026-12-16",
+    "refPrice": 40.56,
+    "dd": -9.67
+   },
+   {
+    "code": "300977",
+    "name": "深圳瑞捷",
+    "refDate": "2026-12-16",
+    "refPrice": 22.7,
+    "dd": -3.32
+   },
+   {
+    "code": "603080",
+    "name": "新疆火炬",
+    "refDate": "2026-12-16",
+    "refPrice": 27.16,
+    "dd": -6.67
+   },
+   {
+    "code": "600085",
+    "name": "同仁堂",
+    "refDate": "2026-12-16",
+    "refPrice": 25.11,
+    "dd": -7.41
    }
   ]
  },
@@ -59,22 +80,22 @@
  "positions": [],
  "watch": [
   {
-   "code": "000568",
-   "name": "泸州老窖",
-   "refDate": "2026-12-11",
-   "refPrice": 90.65,
-   "triggerPrice": 88.84,
-   "expireDate": "2026-12-25",
-   "daysLeft": 8,
-   "channel": "hs300"
+   "code": "002216",
+   "name": "三全食品",
+   "refDate": "2026-12-16",
+   "refPrice": 12.84,
+   "triggerPrice": 12.58,
+   "expireDate": "2026-12-30",
+   "daysLeft": 10,
+   "channel": "cold"
   },
   {
-   "code": "002687",
-   "name": "乔治白",
-   "refDate": "2026-12-15",
-   "refPrice": 6.83,
-   "triggerPrice": 6.69,
-   "expireDate": "2026-12-29",
+   "code": "002991",
+   "name": "甘源食品",
+   "refDate": "2026-12-16",
+   "refPrice": 40.56,
+   "triggerPrice": 39.75,
+   "expireDate": "2026-12-30",
    "daysLeft": 10,
    "channel": "cold"
   },
@@ -85,17 +106,17 @@
    "refPrice": 21.8,
    "triggerPrice": 21.36,
    "expireDate": "2026-12-25",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
-   "code": "301386",
-   "name": "未来电器",
-   "refDate": "2026-12-11",
-   "refPrice": 21.76,
-   "triggerPrice": 21.32,
-   "expireDate": "2026-12-25",
-   "daysLeft": 8,
+   "code": "300977",
+   "name": "深圳瑞捷",
+   "refDate": "2026-12-16",
+   "refPrice": 22.7,
+   "triggerPrice": 22.25,
+   "expireDate": "2026-12-30",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -105,7 +126,7 @@
    "refPrice": 21.61,
    "triggerPrice": 21.18,
    "expireDate": "2026-12-28",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "cold"
   },
   {
@@ -115,18 +136,8 @@
    "refPrice": 4.04,
    "triggerPrice": 3.96,
    "expireDate": "2026-12-25",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
-  },
-  {
-   "code": "600028",
-   "name": "中国石化",
-   "refDate": "2026-12-14",
-   "refPrice": 5.73,
-   "triggerPrice": 5.62,
-   "expireDate": "2026-12-28",
-   "daysLeft": 9,
-   "channel": "hs300"
   },
   {
    "code": "600035",
@@ -135,7 +146,7 @@
    "refPrice": 3.72,
    "triggerPrice": 3.65,
    "expireDate": "2026-12-28",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "cold"
   },
   {
@@ -145,17 +156,17 @@
    "refPrice": 42.44,
    "triggerPrice": 41.59,
    "expireDate": "2026-12-21",
-   "daysLeft": 4,
+   "daysLeft": 3,
    "channel": "hs300"
   },
   {
-   "code": "600048",
-   "name": "保利发展",
-   "refDate": "2026-12-14",
-   "refPrice": 5.4,
-   "triggerPrice": 5.29,
-   "expireDate": "2026-12-28",
-   "daysLeft": 9,
+   "code": "600085",
+   "name": "同仁堂",
+   "refDate": "2026-12-16",
+   "refPrice": 25.11,
+   "triggerPrice": 24.61,
+   "expireDate": "2026-12-30",
+   "daysLeft": 10,
    "channel": "hs300"
   },
   {
@@ -165,16 +176,6 @@
    "refPrice": 8.56,
    "triggerPrice": 8.39,
    "expireDate": "2026-12-28",
-   "daysLeft": 9,
-   "channel": "cold"
-  },
-  {
-   "code": "600626",
-   "name": "申达股份",
-   "refDate": "2026-12-11",
-   "refPrice": 3.89,
-   "triggerPrice": 3.81,
-   "expireDate": "2026-12-25",
    "daysLeft": 8,
    "channel": "cold"
   },
@@ -185,7 +186,7 @@
    "refPrice": 5.39,
    "triggerPrice": 5.28,
    "expireDate": "2026-12-29",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -195,7 +196,7 @@
    "refPrice": 7.47,
    "triggerPrice": 7.32,
    "expireDate": "2026-12-18",
-   "daysLeft": 3,
+   "daysLeft": 2,
    "channel": "cold"
   },
   {
@@ -205,7 +206,7 @@
    "refPrice": 3.11,
    "triggerPrice": 3.05,
    "expireDate": "2026-12-25",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -215,7 +216,7 @@
    "refPrice": 2.86,
    "triggerPrice": 2.8,
    "expireDate": "2026-12-22",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "cold"
   },
   {
@@ -225,7 +226,7 @@
    "refPrice": 6.23,
    "triggerPrice": 6.11,
    "expireDate": "2026-12-25",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "hs300"
   },
   {
@@ -235,17 +236,34 @@
    "refPrice": 2.98,
    "triggerPrice": 2.92,
    "expireDate": "2026-12-21",
-   "daysLeft": 4,
+   "daysLeft": 3,
    "channel": "hs300"
+  },
+  {
+   "code": "603080",
+   "name": "新疆火炬",
+   "refDate": "2026-12-16",
+   "refPrice": 27.16,
+   "triggerPrice": 26.62,
+   "expireDate": "2026-12-30",
+   "daysLeft": 10,
+   "channel": "cold"
   }
  ],
  "closed": [],
- "notes": [],
+ "notes": [
+  "000568 回踩触发但闸门【关】→ 机会作废",
+  "301386 回踩触发但闸门【关】→ 机会作废",
+  "600626 回踩触发但闸门【关】→ 机会作废",
+  "600028 回踩触发但闸门【关】→ 机会作废",
+  "600048 回踩触发但闸门【关】→ 机会作废",
+  "002687 回踩触发但闸门【关】→ 机会作废"
+ ],
  "ledger": {
-  "asOf": "2026-12-15",
+  "asOf": "2026-12-16",
   "positions": 0,
   "pending": 0,
-  "watch": 18,
+  "watch": 17,
   "closed": 0
  }
 }
