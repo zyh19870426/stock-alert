@@ -123,7 +123,11 @@ def main():
         #   实测一天只落地 1~4 次，「试满 3 次停手」在「整天没落地到窗口之后」时等于当天无清单
         #   （12-10 cv4 唯一一次落地在北京 10:55 < 15:05，整天没出清单，次日 16:57 才补上）。
         #   周末不启用：没有新数据，放行只会空跑。
-        eod_ok = (hm >= EOD_HM and now.weekday() < 5)
+        # ★2026-12-17 用户定案：ESP-V1 在 18:40 窗口之后只要还没选出（dataDate 未到最新收盘日）
+        #   就一直重试，不再用 attempts 上限提前停手（原来 22:00 才放开、等日终兜底）。
+        #   CV4 维持原口径（22:00 起），不做联动改动。
+        retry_from = cfg["window"] if args.kind == "espv1" else EOD_HM
+        eod_ok = (hm >= retry_from and now.weekday() < 5)
         if not dawn_ok and hm < cfg["window"]:
             reason = "未到 %s 窗口（现在 %s）" % (cfg["window"], now.strftime("%H:%M"))
         else:
