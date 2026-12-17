@@ -1,31 +1,29 @@
 {
  "schema": 1,
- "asOf": "2026-12-16",
- "positions": [
+ "asOf": "2026-12-17",
+ "positions": [],
+ "pending": [
   {
-   "code": "002480",
-   "name": "新筑股份",
-   "buyDate": "2026-12-16",
-   "buyPrice": 5.53,
-   "cost": 5.53,
-   "shares": 77700,
-   "highWater": 5.67,
-   "signalDate": "2026-12-15",
-   "auto": true
+   "code": "001208",
+   "name": "华菱线缆",
+   "signalDate": "2026-12-17",
+   "buyDate": "2026-12-18",
+   "limitUp": 12.36,
+   "prevClose": 11.24,
+   "amtRatio": 7.8429,
+   "amount": 705954217
   },
   {
-   "code": "002576",
-   "name": "通达动力",
-   "buyDate": "2026-12-16",
-   "buyPrice": 15.33,
-   "cost": 15.33,
-   "shares": 28000,
-   "highWater": 16.14,
-   "signalDate": "2026-12-15",
-   "auto": true
+   "code": "002323",
+   "name": "*ST雅博",
+   "signalDate": "2026-12-17",
+   "buyDate": "2026-12-18",
+   "limitUp": 1.19,
+   "prevClose": 1.08,
+   "amtRatio": 6.7542,
+   "amount": 198010665
   }
  ],
- "pending": [],
  "closed": [
   {
    "code": "600983",
@@ -95,6 +93,34 @@
    "heldDays": 1,
    "shares": 9800,
    "pnlAmt": 26656.0,
+   "auto": true
+  },
+  {
+   "code": "002480",
+   "name": "新筑股份",
+   "buyDate": "2026-12-16",
+   "sellDate": "2026-12-17",
+   "buyPrice": 5.53,
+   "sellPrice": 5.49,
+   "reason": "断板",
+   "pnlPct": -0.72,
+   "heldDays": 1,
+   "shares": 77700,
+   "pnlAmt": -3108.0,
+   "auto": true
+  },
+  {
+   "code": "002576",
+   "name": "通达动力",
+   "buyDate": "2026-12-16",
+   "sellDate": "2026-12-17",
+   "buyPrice": 15.33,
+   "sellPrice": 14.0,
+   "reason": "断板",
+   "pnlPct": -8.68,
+   "heldDays": 1,
+   "shares": 28000,
+   "pnlAmt": -37240.0,
    "auto": true
   }
  ]
