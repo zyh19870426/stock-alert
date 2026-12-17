@@ -1,8 +1,8 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-17T19:12:45+08:00",
- "elapsedSec": 706.0,
+ "generatedAt": "2026-12-17T19:48:17+08:00",
+ "elapsedSec": 797.7,
  "dataDate": "2026-12-17",
  "targetDate": "2026-12-18",
  "today": "2026-12-17",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-17 19:12:44",
+  "bjNow": "2026-12-17 19:48:16",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -75,21 +75,21 @@
    "limitUpIf5": null
   },
   {
-   "code": "002323",
-   "sym": "sz002323",
-   "name": "*ST雅博",
-   "amtRatio": 6.7542,
-   "amount": 198010665,
-   "amountYi": 1.98,
+   "code": "000881",
+   "sym": "sz000881",
+   "name": "中广核技",
+   "amtRatio": 6.6993,
+   "amount": 199752331,
+   "amountYi": 2.0,
    "lbc": 1,
-   "close": 1.16,
-   "prevClose": 1.08,
-   "limitUp": 1.19,
-   "limitDown": 0.97,
+   "close": 6.25,
+   "prevClose": 5.68,
+   "limitUp": 6.25,
+   "limitDown": 5.11,
    "limitPct": 10.0,
    "jigou": false,
-   "nameHasST": true,
-   "limitUpIf5": 1.13
+   "nameHasST": false,
+   "limitUpIf5": null
   }
  ],
  "positions": [],
@@ -107,14 +107,14 @@
     "amount": 705954217
    },
    {
-    "code": "002323",
-    "name": "*ST雅博",
+    "code": "000881",
+    "name": "中广核技",
     "signalDate": "2026-12-17",
     "buyDate": "2026-12-18",
-    "limitUp": 1.19,
-    "prevClose": 1.08,
-    "amtRatio": 6.7542,
-    "amount": 198010665
+    "limitUp": 6.25,
+    "prevClose": 5.68,
+    "amtRatio": 6.6993,
+    "amount": 199752331
    }
   ],
   "closed": [
@@ -217,10 +217,7 @@
     "auto": true
    }
   ],
-  "events": [
-   "卖出 002480 新筑股份：2026-12-17 5.49（断板，-0.72%，持有1日）",
-   "卖出 002576 通达动力：2026-12-17 14.00（断板，-8.68%，持有1日）"
-  ],
+  "events": [],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
  },
@@ -239,6 +236,6 @@
   "trail": "回撤 = 高水位 × (1-20%)，高水位含当日最高价",
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
-  "pick": "首板(lbc=1) + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+  "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
  }
 }

@@ -12,6 +12,16 @@
    "prevClose": 11.24,
    "amtRatio": 7.8429,
    "amount": 705954217
+  },
+  {
+   "code": "000881",
+   "name": "中广核技",
+   "signalDate": "2026-12-17",
+   "buyDate": "2026-12-18",
+   "limitUp": 6.25,
+   "prevClose": 5.68,
+   "amtRatio": 6.6993,
+   "amount": 199752331
   }
  ],
  "closed": [
