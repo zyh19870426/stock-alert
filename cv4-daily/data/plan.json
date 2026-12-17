@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-16T22:49:24+08:00",
- "dataDate": "2026-12-16",
- "targetDate": "2026-12-17",
- "elapsedSec": 780.9,
+ "generatedAt": "2026-12-17T17:06:02+08:00",
+ "dataDate": "2026-12-17",
+ "targetDate": "2026-12-18",
+ "elapsedSec": 670.9,
  "gate": {
   "open": false,
-  "benchPrevClose": 3991.33,
-  "benchMA60": 4135.33,
-  "note": "沪深300 前收 3991.33 MA60 4135.33 → 关"
+  "benchPrevClose": 3995.2,
+  "benchMA60": 4127.75,
+  "note": "沪深300 前收 3995.20 MA60 4127.75 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,7 +23,7 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1156112.275639998,
+ "q33": 1152512.2901795981,
  "dataHealth": {
   "poolTotal": 4424,
   "scanned": 4355,
@@ -35,43 +35,36 @@
   "hs300": 283
  },
  "signals": {
-  "cold": 4,
-  "hs300": 1,
+  "cold": 2,
+  "hs300": 2,
   "list": [
    {
-    "code": "002216",
-    "name": "三全食品",
-    "refDate": "2026-12-16",
-    "refPrice": 12.84,
-    "dd": -7.82
+    "code": "300453",
+    "name": "三鑫医疗",
+    "refDate": "2026-12-17",
+    "refPrice": 9.69,
+    "dd": -7.36
    },
    {
-    "code": "002991",
-    "name": "甘源食品",
-    "refDate": "2026-12-16",
-    "refPrice": 40.56,
-    "dd": -9.67
+    "code": "603276",
+    "name": "恒兴新材",
+    "refDate": "2026-12-17",
+    "refPrice": 18.93,
+    "dd": -7.97
    },
    {
-    "code": "300977",
-    "name": "深圳瑞捷",
-    "refDate": "2026-12-16",
-    "refPrice": 22.7,
-    "dd": -3.32
+    "code": "600048",
+    "name": "保利发展",
+    "refDate": "2026-12-17",
+    "refPrice": 5.41,
+    "dd": -8.31
    },
    {
-    "code": "603080",
-    "name": "新疆火炬",
-    "refDate": "2026-12-16",
-    "refPrice": 27.16,
-    "dd": -6.67
-   },
-   {
-    "code": "600085",
-    "name": "同仁堂",
-    "refDate": "2026-12-16",
-    "refPrice": 25.11,
-    "dd": -7.41
+    "code": "601998",
+    "name": "中信银行",
+    "refDate": "2026-12-17",
+    "refPrice": 9.24,
+    "dd": -5.52
    }
   ]
  },
@@ -86,7 +79,7 @@
    "refPrice": 12.84,
    "triggerPrice": 12.58,
    "expireDate": "2026-12-30",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -96,7 +89,7 @@
    "refPrice": 40.56,
    "triggerPrice": 39.75,
    "expireDate": "2026-12-30",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -106,7 +99,17 @@
    "refPrice": 21.8,
    "triggerPrice": 21.36,
    "expireDate": "2026-12-25",
-   "daysLeft": 7,
+   "daysLeft": 6,
+   "channel": "cold"
+  },
+  {
+   "code": "300453",
+   "name": "三鑫医疗",
+   "refDate": "2026-12-17",
+   "refPrice": 9.69,
+   "triggerPrice": 9.5,
+   "expireDate": "2026-12-31",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -116,7 +119,7 @@
    "refPrice": 22.7,
    "triggerPrice": 22.25,
    "expireDate": "2026-12-30",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -126,7 +129,7 @@
    "refPrice": 21.61,
    "triggerPrice": 21.18,
    "expireDate": "2026-12-28",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -136,7 +139,7 @@
    "refPrice": 4.04,
    "triggerPrice": 3.96,
    "expireDate": "2026-12-25",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "cold"
   },
   {
@@ -146,7 +149,7 @@
    "refPrice": 3.72,
    "triggerPrice": 3.65,
    "expireDate": "2026-12-28",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -156,7 +159,17 @@
    "refPrice": 42.44,
    "triggerPrice": 41.59,
    "expireDate": "2026-12-21",
-   "daysLeft": 3,
+   "daysLeft": 2,
+   "channel": "hs300"
+  },
+  {
+   "code": "600048",
+   "name": "保利发展",
+   "refDate": "2026-12-17",
+   "refPrice": 5.41,
+   "triggerPrice": 5.3,
+   "expireDate": "2026-12-31",
+   "daysLeft": 10,
    "channel": "hs300"
   },
   {
@@ -166,7 +179,7 @@
    "refPrice": 25.11,
    "triggerPrice": 24.61,
    "expireDate": "2026-12-30",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -176,18 +189,8 @@
    "refPrice": 8.56,
    "triggerPrice": 8.39,
    "expireDate": "2026-12-28",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
-  },
-  {
-   "code": "600795",
-   "name": "国电电力",
-   "refDate": "2026-12-15",
-   "refPrice": 5.39,
-   "triggerPrice": 5.28,
-   "expireDate": "2026-12-29",
-   "daysLeft": 9,
-   "channel": "hs300"
   },
   {
    "code": "600894",
@@ -196,7 +199,7 @@
    "refPrice": 7.47,
    "triggerPrice": 7.32,
    "expireDate": "2026-12-18",
-   "daysLeft": 2,
+   "daysLeft": 1,
    "channel": "cold"
   },
   {
@@ -206,7 +209,7 @@
    "refPrice": 3.11,
    "triggerPrice": 3.05,
    "expireDate": "2026-12-25",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "cold"
   },
   {
@@ -216,7 +219,7 @@
    "refPrice": 2.86,
    "triggerPrice": 2.8,
    "expireDate": "2026-12-22",
-   "daysLeft": 4,
+   "daysLeft": 3,
    "channel": "cold"
   },
   {
@@ -226,7 +229,7 @@
    "refPrice": 6.23,
    "triggerPrice": 6.11,
    "expireDate": "2026-12-25",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "hs300"
   },
   {
@@ -236,7 +239,17 @@
    "refPrice": 2.98,
    "triggerPrice": 2.92,
    "expireDate": "2026-12-21",
-   "daysLeft": 3,
+   "daysLeft": 2,
+   "channel": "hs300"
+  },
+  {
+   "code": "601998",
+   "name": "中信银行",
+   "refDate": "2026-12-17",
+   "refPrice": 9.24,
+   "triggerPrice": 9.06,
+   "expireDate": "2026-12-31",
+   "daysLeft": 10,
    "channel": "hs300"
   },
   {
@@ -246,24 +259,29 @@
    "refPrice": 27.16,
    "triggerPrice": 26.62,
    "expireDate": "2026-12-30",
+   "daysLeft": 9,
+   "channel": "cold"
+  },
+  {
+   "code": "603276",
+   "name": "恒兴新材",
+   "refDate": "2026-12-17",
+   "refPrice": 18.93,
+   "triggerPrice": 18.55,
+   "expireDate": "2026-12-31",
    "daysLeft": 10,
    "channel": "cold"
   }
  ],
  "closed": [],
  "notes": [
-  "000568 回踩触发但闸门【关】→ 机会作废",
-  "301386 回踩触发但闸门【关】→ 机会作废",
-  "600626 回踩触发但闸门【关】→ 机会作废",
-  "600028 回踩触发但闸门【关】→ 机会作废",
-  "600048 回踩触发但闸门【关】→ 机会作废",
-  "002687 回踩触发但闸门【关】→ 机会作废"
+  "600795 回踩触发但闸门【关】→ 机会作废"
  ],
  "ledger": {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-17",
   "positions": 0,
   "pending": 0,
-  "watch": 17,
+  "watch": 20,
   "closed": 0
  }
 }
