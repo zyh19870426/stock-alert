@@ -368,7 +368,7 @@ def enrich(boards, stocks):
         for b in day:
             s = stocks.get(b["code"])
             if not s:
-                b.update(amtRatio=None, amp=None, closePos=None)
+                b.update(amtRatio=None, amp=None, closePos=None, name="")
                 continue
             t = b["t"]
             c, v, h, l = s["c"], s["v"], s["h"], s["l"]
@@ -384,6 +384,7 @@ def enrich(boards, stocks):
             pc = c[t - 1] if (t >= 1 and s["has"][t - 1]) else 0
             b["amp"] = ((h[t] - l[t]) / pc) if pc > 0 else None
             b["closePos"] = ((c[t] - l[t]) / (h[t] - l[t])) if h[t] > l[t] else 1.0
+            b["name"] = s.get("name") or ""
     return boards
 
 
@@ -523,15 +524,26 @@ def compute_gate(stocks, boards, dates, N):
     }
 
 
+def is_st_or_delist(name):
+    """★2026-12-17 用户定案：候选前剔除 ST / 退市风险股（简称含 ST 或 退）。"""
+    nm = name or ""
+    return ("ST" in nm.upper()) or ("退" in nm)
+
+
 def pick(boards, end, held_codes, jigou_set):
-    """选股（与 pick_candidates 同口径）"""
+    """选股（与 pick_candidates 同口径）；★2026-12-17 起候选前剔除 ST/退市股。"""
     cands = []
+    excluded_st = 0
     for b in boards[end]:
         if not (P["minLbc"] < b["lbc"] < P["maxLbc"]):
             continue
         if b["code"] in held_codes:
             continue
         code = b["code"]
+        # ★2026-12-17 用户定案：名称含 ST / 退 的一律不进候选（002323 *ST雅博 事件）
+        if is_st_or_delist(b.get("name")):
+            excluded_st += 1
+            continue
         if P.get("excludeGem") and code[:3] in ("300", "301", "302"):
             continue
         if P["boardFilter"] == "main" and code[:2] not in ("60", "00", "30"):
@@ -555,7 +567,7 @@ def pick(boards, end, held_codes, jigou_set):
                 g += 1; kept.append(b)
         else:
             kept.append(b)
-    return kept[:P["slots"]], excluded_jigou, len(cands)
+    return kept[:P["slots"]], excluded_jigou, len(cands), excluded_st
 
 
 # ============================================================================
@@ -1153,8 +1165,8 @@ def main():
             cands, excl, npass = [], 0, 0
             lhb_blocked = "龙虎榜 %s 取不到（fail-closed）" % dates[-1]
         else:
-            cands, excl, npass = pick(boards, N - 1, held_bare, jigou)
-            log("     通过过滤 %d 只，机构票剔除 %d 只，最终取 %d 只" % (npass, excl, len(cands)))
+            cands, excl, npass, excl_st = pick(boards, N - 1, held_bare, jigou)
+            log("     通过过滤 %d 只，机构票剔除 %d 只，ST/退市剔除 %d 只，最终取 %d 只" % (npass, excl, excl_st, len(cands)))
 
     today = datetime.date.today()
     # 清单目标日：末日是今天 => 下一个交易日；末日是过去 => 末日之后
@@ -1327,7 +1339,7 @@ def main():
             "exit": "断板即出；持有满 %d 日卖出" % P["maxHoldDays"],
             "gate": "主板炸板率10日均≥%.0f%% 且 首板5日溢价(10日窗)≤%.1f%% 且连续%d日 → 次日不开新仓"
                     % (P["envStop"]["zbThr"] * 100, P["envStop"]["premThr"] * 100, P["envStop"]["minConsec"]),
-            "pick": "首板(lbc=1) + 量比%.1f~%.1f + 成交额≥%.0f万 + 剔除机构票 + 创业板≤%d只"
+            "pick": "首板(lbc=1) + 剔除ST/退市 + 量比%.1f~%.1f + 成交额≥%.0f万 + 剔除机构票 + 创业板≤%d只"
                     % (P["minAmtRatio"], P["maxAmtRatio"], P["minAmount"] / 1e4, P["maxGem"]),
         },
     }

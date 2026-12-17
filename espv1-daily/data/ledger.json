@@ -12,16 +12,6 @@
    "prevClose": 11.24,
    "amtRatio": 7.8429,
    "amount": 705954217
-  },
-  {
-   "code": "002323",
-   "name": "*ST雅博",
-   "signalDate": "2026-12-17",
-   "buyDate": "2026-12-18",
-   "limitUp": 1.19,
-   "prevClose": 1.08,
-   "amtRatio": 6.7542,
-   "amount": 198010665
   }
  ],
  "closed": [
