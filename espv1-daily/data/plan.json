@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-18T14:20:32+08:00",
- "elapsedSec": 797.7,
- "dataDate": "2026-12-17",
- "targetDate": "2026-12-18",
- "today": "2026-12-17",
+ "generatedAt": "2026-12-18T20:53:21+08:00",
+ "elapsedSec": 993.2,
+ "dataDate": "2026-12-18",
+ "targetDate": "2026-12-21",
+ "today": "2026-12-18",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-17 19:48:16",
+  "bjNow": "2026-12-18 20:53:20",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -40,48 +40,105 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-17",
+  "date": "2026-12-18",
   "paused": false,
-  "zbMa": 0.42312366390393275,
-  "premLag": -0.02135161623948552,
+  "zbMa": 0.4122540986865414,
+  "premLag": -0.02586761548757972,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.43209876543209874,
-  "boardCount": 51,
-  "regToday": 0.2,
-  "regThr": 0.25301204819277107,
+  "zbRateToday": 0.41304347826086957,
+  "boardCount": 59,
+  "regToday": 0.21568627450980393,
+  "regThr": 0.25,
   "regHit": false
  },
- "candidates": [],
- "positions": [],
+ "candidates": [
+  {
+   "code": "000886",
+   "sym": "sz000886",
+   "name": "海南高速",
+   "amtRatio": 8.7157,
+   "amount": 316881164,
+   "amountYi": 3.17,
+   "lbc": 1,
+   "close": 4.08,
+   "prevClose": 3.73,
+   "limitUp": 4.1,
+   "limitDown": 3.36,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  },
+  {
+   "code": "002609",
+   "sym": "sz002609",
+   "name": "捷顺科技",
+   "amtRatio": 7.8635,
+   "amount": 264886199,
+   "amountYi": 2.65,
+   "lbc": 1,
+   "close": 8.2,
+   "prevClose": 7.45,
+   "limitUp": 8.2,
+   "limitDown": 6.71,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  }
+ ],
+ "positions": [
+  {
+   "code": "000881",
+   "sym": "sz000881",
+   "name": "中广核技",
+   "shares": 64500,
+   "cost": 6.66,
+   "costC": 666,
+   "highWater": 6.88,
+   "highWaterC": 688,
+   "entryDate": "2026-12-18",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 5.33,
+   "stopC": 533,
+   "trail": 5.5,
+   "trailC": 550,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  },
+  {
+   "code": "001208",
+   "sym": "sz001208",
+   "name": "华菱线缆",
+   "shares": 34900,
+   "cost": 12.29,
+   "costC": 1229,
+   "highWater": 13.58,
+   "highWaterC": 1358,
+   "entryDate": "2026-12-18",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 9.83,
+   "stopC": 983,
+   "trail": 10.86,
+   "trailC": 1086,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  }
+ ],
  "ledger": {
-  "asOf": "2026-12-17",
-  "pending": [
-   {
-    "code": "001208",
-    "name": "华菱线缆",
-    "signalDate": "2026-12-17",
-    "buyDate": "2026-12-18",
-    "limitUp": 12.36,
-    "prevClose": 11.24,
-    "amtRatio": 7.8429,
-    "amount": 705954217
-   },
-   {
-    "code": "000881",
-    "name": "中广核技",
-    "signalDate": "2026-12-17",
-    "buyDate": "2026-12-18",
-    "limitUp": 6.25,
-    "prevClose": 5.68,
-    "amtRatio": 6.6993,
-    "amount": 199752331
-   }
-  ],
+  "asOf": "2026-12-18",
+  "pending": [],
   "closed": [
    {
     "code": "600983",
@@ -182,7 +239,11 @@
     "auto": true
    }
   ],
-  "events": [],
+  "events": [
+   "买入 001208 华菱线缆：2026-12-18 开盘 12.29 × 34900股",
+   "买入 000881 中广核技：2026-12-18 开盘 6.66 × 64500股",
+   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
+  ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
  },
@@ -202,15 +263,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2026-12-18T14:20:32+08:00",
-  "date": "2026-12-18",
-  "targetDate": "2026-12-18",
-  "clearedCodes": [
-   "001208",
-   "000881"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }

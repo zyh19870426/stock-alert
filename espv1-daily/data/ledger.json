@@ -1,29 +1,31 @@
 {
  "schema": 1,
- "asOf": "2026-12-17",
- "positions": [],
- "pending": [
+ "asOf": "2026-12-18",
+ "positions": [
   {
    "code": "001208",
    "name": "华菱线缆",
-   "signalDate": "2026-12-17",
    "buyDate": "2026-12-18",
-   "limitUp": 12.36,
-   "prevClose": 11.24,
-   "amtRatio": 7.8429,
-   "amount": 705954217
+   "buyPrice": 12.29,
+   "cost": 12.29,
+   "shares": 34900,
+   "highWater": 13.58,
+   "signalDate": "2026-12-17",
+   "auto": true
   },
   {
    "code": "000881",
    "name": "中广核技",
-   "signalDate": "2026-12-17",
    "buyDate": "2026-12-18",
-   "limitUp": 6.25,
-   "prevClose": 5.68,
-   "amtRatio": 6.6993,
-   "amount": 199752331
+   "buyPrice": 6.66,
+   "cost": 6.66,
+   "shares": 64500,
+   "highWater": 6.88,
+   "signalDate": "2026-12-17",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",
