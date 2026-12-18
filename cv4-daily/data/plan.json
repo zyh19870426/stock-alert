@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-17T17:06:02+08:00",
- "dataDate": "2026-12-17",
- "targetDate": "2026-12-18",
- "elapsedSec": 670.9,
+ "generatedAt": "2026-12-18T17:00:39+08:00",
+ "dataDate": "2026-12-18",
+ "targetDate": "2026-12-21",
+ "elapsedSec": 545.7,
  "gate": {
   "open": false,
-  "benchPrevClose": 3995.2,
-  "benchMA60": 4127.75,
-  "note": "沪深300 前收 3995.20 MA60 4127.75 → 关"
+  "benchPrevClose": 3992.54,
+  "benchMA60": 4119.62,
+  "note": "沪深300 前收 3992.54 MA60 4119.62 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,7 +23,7 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1152512.2901795981,
+ "q33": 1153607.0158240001,
  "dataHealth": {
   "poolTotal": 4424,
   "scanned": 4355,
@@ -35,36 +35,78 @@
   "hs300": 283
  },
  "signals": {
-  "cold": 2,
-  "hs300": 2,
+  "cold": 6,
+  "hs300": 4,
   "list": [
    {
-    "code": "300453",
-    "name": "三鑫医疗",
-    "refDate": "2026-12-17",
-    "refPrice": 9.69,
-    "dd": -7.36
+    "code": "002818",
+    "name": "富森美",
+    "refDate": "2026-12-18",
+    "refPrice": 11.4,
+    "dd": -7.01
    },
    {
-    "code": "603276",
-    "name": "恒兴新材",
-    "refDate": "2026-12-17",
-    "refPrice": 18.93,
-    "dd": -7.97
+    "code": "301318",
+    "name": "维海德",
+    "refDate": "2026-12-18",
+    "refPrice": 23.25,
+    "dd": -5.72
    },
    {
-    "code": "600048",
-    "name": "保利发展",
-    "refDate": "2026-12-17",
-    "refPrice": 5.41,
-    "dd": -8.31
+    "code": "600020",
+    "name": "中原高速",
+    "refDate": "2026-12-18",
+    "refPrice": 4.05,
+    "dd": -9.6
    },
    {
-    "code": "601998",
-    "name": "中信银行",
-    "refDate": "2026-12-17",
-    "refPrice": 9.24,
-    "dd": -5.52
+    "code": "600548",
+    "name": "深高速",
+    "refDate": "2026-12-18",
+    "refPrice": 8.56,
+    "dd": -6.65
+   },
+   {
+    "code": "601019",
+    "name": "山东出版",
+    "refDate": "2026-12-18",
+    "refPrice": 7.23,
+    "dd": -8.25
+   },
+   {
+    "code": "605098",
+    "name": "行动教育",
+    "refDate": "2026-12-18",
+    "refPrice": 59.34,
+    "dd": -5.06
+   },
+   {
+    "code": "600028",
+    "name": "中国石化",
+    "refDate": "2026-12-18",
+    "refPrice": 5.67,
+    "dd": -6.28
+   },
+   {
+    "code": "600036",
+    "name": "招商银行",
+    "refDate": "2026-12-18",
+    "refPrice": 42.78,
+    "dd": -3.12
+   },
+   {
+    "code": "600570",
+    "name": "恒生电子",
+    "refDate": "2026-12-18",
+    "refPrice": 22.94,
+    "dd": -5.6
+   },
+   {
+    "code": "603486",
+    "name": "科沃斯",
+    "refDate": "2026-12-18",
+    "refPrice": 58.0,
+    "dd": -7.91
    }
   ]
  },
@@ -79,7 +121,17 @@
    "refPrice": 12.84,
    "triggerPrice": 12.58,
    "expireDate": "2026-12-30",
-   "daysLeft": 9,
+   "daysLeft": 8,
+   "channel": "cold"
+  },
+  {
+   "code": "002818",
+   "name": "富森美",
+   "refDate": "2026-12-18",
+   "refPrice": 11.4,
+   "triggerPrice": 11.17,
+   "expireDate": "2027-01-01",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -89,7 +141,7 @@
    "refPrice": 40.56,
    "triggerPrice": 39.75,
    "expireDate": "2026-12-30",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "cold"
   },
   {
@@ -99,7 +151,7 @@
    "refPrice": 21.8,
    "triggerPrice": 21.36,
    "expireDate": "2026-12-25",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
   },
   {
@@ -109,27 +161,17 @@
    "refPrice": 9.69,
    "triggerPrice": 9.5,
    "expireDate": "2026-12-31",
-   "daysLeft": 10,
-   "channel": "cold"
-  },
-  {
-   "code": "300977",
-   "name": "深圳瑞捷",
-   "refDate": "2026-12-16",
-   "refPrice": 22.7,
-   "triggerPrice": 22.25,
-   "expireDate": "2026-12-30",
    "daysLeft": 9,
    "channel": "cold"
   },
   {
-   "code": "600007",
-   "name": "中国国贸",
-   "refDate": "2026-12-14",
-   "refPrice": 21.61,
-   "triggerPrice": 21.18,
-   "expireDate": "2026-12-28",
-   "daysLeft": 7,
+   "code": "301318",
+   "name": "维海德",
+   "refDate": "2026-12-18",
+   "refPrice": 23.25,
+   "triggerPrice": 22.79,
+   "expireDate": "2027-01-01",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -139,8 +181,18 @@
    "refPrice": 4.04,
    "triggerPrice": 3.96,
    "expireDate": "2026-12-25",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
+  },
+  {
+   "code": "600028",
+   "name": "中国石化",
+   "refDate": "2026-12-18",
+   "refPrice": 5.67,
+   "triggerPrice": 5.56,
+   "expireDate": "2027-01-01",
+   "daysLeft": 10,
+   "channel": "hs300"
   },
   {
    "code": "600035",
@@ -149,7 +201,7 @@
    "refPrice": 3.72,
    "triggerPrice": 3.65,
    "expireDate": "2026-12-28",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "cold"
   },
   {
@@ -159,7 +211,7 @@
    "refPrice": 42.44,
    "triggerPrice": 41.59,
    "expireDate": "2026-12-21",
-   "daysLeft": 2,
+   "daysLeft": 1,
    "channel": "hs300"
   },
   {
@@ -169,7 +221,7 @@
    "refPrice": 5.41,
    "triggerPrice": 5.3,
    "expireDate": "2026-12-31",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -179,7 +231,7 @@
    "refPrice": 25.11,
    "triggerPrice": 24.61,
    "expireDate": "2026-12-30",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "hs300"
   },
   {
@@ -189,17 +241,27 @@
    "refPrice": 8.56,
    "triggerPrice": 8.39,
    "expireDate": "2026-12-28",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "cold"
   },
   {
-   "code": "600894",
-   "name": "广日股份",
-   "refDate": "2026-12-04",
-   "refPrice": 7.47,
-   "triggerPrice": 7.32,
-   "expireDate": "2026-12-18",
-   "daysLeft": 1,
+   "code": "600570",
+   "name": "恒生电子",
+   "refDate": "2026-12-18",
+   "refPrice": 22.94,
+   "triggerPrice": 22.48,
+   "expireDate": "2027-01-01",
+   "daysLeft": 10,
+   "channel": "hs300"
+  },
+  {
+   "code": "601019",
+   "name": "山东出版",
+   "refDate": "2026-12-18",
+   "refPrice": 7.23,
+   "triggerPrice": 7.09,
+   "expireDate": "2027-01-01",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -209,7 +271,7 @@
    "refPrice": 3.11,
    "triggerPrice": 3.05,
    "expireDate": "2026-12-25",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
   },
   {
@@ -219,7 +281,7 @@
    "refPrice": 2.86,
    "triggerPrice": 2.8,
    "expireDate": "2026-12-22",
-   "daysLeft": 3,
+   "daysLeft": 2,
    "channel": "cold"
   },
   {
@@ -229,7 +291,7 @@
    "refPrice": 6.23,
    "triggerPrice": 6.11,
    "expireDate": "2026-12-25",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "hs300"
   },
   {
@@ -239,7 +301,7 @@
    "refPrice": 2.98,
    "triggerPrice": 2.92,
    "expireDate": "2026-12-21",
-   "daysLeft": 2,
+   "daysLeft": 1,
    "channel": "hs300"
   },
   {
@@ -249,7 +311,7 @@
    "refPrice": 9.24,
    "triggerPrice": 9.06,
    "expireDate": "2026-12-31",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -259,29 +321,42 @@
    "refPrice": 27.16,
    "triggerPrice": 26.62,
    "expireDate": "2026-12-30",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "cold"
   },
   {
-   "code": "603276",
-   "name": "恒兴新材",
-   "refDate": "2026-12-17",
-   "refPrice": 18.93,
-   "triggerPrice": 18.55,
-   "expireDate": "2026-12-31",
+   "code": "603486",
+   "name": "科沃斯",
+   "refDate": "2026-12-18",
+   "refPrice": 58.0,
+   "triggerPrice": 56.84,
+   "expireDate": "2027-01-01",
+   "daysLeft": 10,
+   "channel": "hs300"
+  },
+  {
+   "code": "605098",
+   "name": "行动教育",
+   "refDate": "2026-12-18",
+   "refPrice": 59.34,
+   "triggerPrice": 58.15,
+   "expireDate": "2027-01-01",
    "daysLeft": 10,
    "channel": "cold"
   }
  ],
  "closed": [],
  "notes": [
-  "600795 回踩触发但闸门【关】→ 机会作废"
+  "600894 观察 10 日到期未回踩 → 作废",
+  "600007 回踩触发但闸门【关】→ 机会作废",
+  "300977 回踩触发但闸门【关】→ 机会作废",
+  "603276 回踩触发但闸门【关】→ 机会作废"
  ],
  "ledger": {
-  "asOf": "2026-12-17",
+  "asOf": "2026-12-18",
   "positions": 0,
   "pending": 0,
-  "watch": 20,
+  "watch": 23,
   "closed": 0
  }
 }
