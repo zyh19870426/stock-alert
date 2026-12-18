@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-17T19:48:17+08:00",
+ "generatedAt": "2026-12-18T14:20:32+08:00",
  "elapsedSec": 797.7,
  "dataDate": "2026-12-17",
  "targetDate": "2026-12-18",
@@ -56,42 +56,7 @@
   "regThr": 0.25301204819277107,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "001208",
-   "sym": "sz001208",
-   "name": "华菱线缆",
-   "amtRatio": 7.8429,
-   "amount": 705954217,
-   "amountYi": 7.06,
-   "lbc": 1,
-   "close": 12.36,
-   "prevClose": 11.24,
-   "limitUp": 12.36,
-   "limitDown": 10.12,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "000881",
-   "sym": "sz000881",
-   "name": "中广核技",
-   "amtRatio": 6.6993,
-   "amount": 199752331,
-   "amountYi": 2.0,
-   "lbc": 1,
-   "close": 6.25,
-   "prevClose": 5.68,
-   "limitUp": 6.25,
-   "limitDown": 5.11,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [],
  "ledger": {
   "asOf": "2026-12-17",
@@ -237,5 +202,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2026-12-18T14:20:32+08:00",
+  "date": "2026-12-18",
+  "targetDate": "2026-12-18",
+  "clearedCodes": [
+   "001208",
+   "000881"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
