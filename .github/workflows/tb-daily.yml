@@ -18,6 +18,12 @@ name: tb-daily
 on:
   schedule:
     - cron: '*/15 * * * *'
+  # 本仓 schedule 实测常被 GitHub 延迟数小时甚至某个 workflow 长期 0 触发（见 nt-trend.yml / espv1-plan.yml 记录）。
+  # 兜底：别的 workflow 跑完时顺带叫醒本 workflow（workflow_run），闸门幂等 —— 已是最新时整轮只花 ~10 秒。
+  # 不修改任何既有 workflow，只在它们 completed 时多起一个 tb-daily 的 run。
+  workflow_run:
+    workflows: ["cv4-plan", "espv1-plan", "flow-daily", "nt-trend-daily", "fng-daily", "signals-daily"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       force:
