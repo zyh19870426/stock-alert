@@ -2,10 +2,10 @@
 
 规则（宁可不跑，不可用半截数据）：
   1. 用上证指数新浪日线的最后一根日期当作「最新交易日 D」。
-  2. 北京 09:15~15:05 盘中一律不刷新（避免当天半截 K 线进判定）。
-  3. D == 北京时间今天 且 现在早于 15:10 → 当天日线可能还没定盘，不刷。
-  4. 已发布的 tb-market.json 的 asof >= D → 已经是最新，不重复算。
-  5. force（手动触发 / 带 limit 的冒烟）跳过 2~4。
+  2. D == 北京时间今天 且 现在早于 15:10 → 当天日线可能还在盘中/未定盘，不刷。
+     （D < 今天 说明最近交易日已收盘定盘，周末/盘前/盘中重跑都是幂等安全。）
+  3. 已发布的 tb-market.json 的 asof >= D → 已经是最新，不重复算。
+  4. force（手动触发 / 带 limit 的冒烟）跳过 1~3。
 
 用法： python tb_gate.py            # 打印 do=true/false 与原因，退出码 0
 """
@@ -60,10 +60,8 @@ def gate(base: Path | None = None, force: bool = False) -> dict:
     res = {"d": d, "now": now.strftime("%Y-%m-%d %H:%M"), "asof": asof}
     if force:
         res.update(do=True, reason="force")
-    elif "0915" <= hhmm < "1505":
-        res.update(do=False, reason="盘中不刷新")
     elif d == today and hhmm < "1510":
-        res.update(do=False, reason="当日日线未定盘")
+        res.update(do=False, reason="当日日线未定盘（盘中/刚收盘）")
     elif asof and asof >= d:
         res.update(do=False, reason=f"已是最新（asof={asof}）")
     else:
