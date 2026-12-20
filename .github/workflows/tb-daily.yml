@@ -1,0 +1,95 @@
+name: tb-daily
+
+# 个股顶底判定 · 云端每日刷新（2026-12-20 新建）
+# ----------------------------------------------------------------------------
+# 收盘后由 GitHub Actions 直接算全市场 5031 只的四门判定，写 tb-market.json / tb-stocks.json 到仓库根；
+# 控制台 topsbottoms 页面运行时多源取最新（同域 → jsDelivr@main → raw → jsDelivr@sha），
+# 不再依赖本地电脑跑导出，也不需要每天重新发布页面。
+#
+# 调度：每 15 分钟一次；真跑与否由 tb_gate.py 判定（盘中 / 当日日线未定盘 / 已是最新 → 跳过，只花几秒）。
+# 为什么高频而不是固定时点：本仓 schedule 实际触发时间漂移很大（实测 4.5~14.5 小时，见 espv1-plan.yml），
+# 高频 + 幂等闸门保证「盘后任意一次被调度到且 D 还是新的」就真跑；成功后再触发会被「已是最新」挡掉。
+# 失败即红灯：判定日 != 指数最新交易日、当日日线覆盖率 < 90%、失败只数 > 0.5% 都退出非 0 且不写文件，
+# 下一次调度自动重试（宁可晚一点，不用半截数据）。
+#
+# 手动冒烟：workflow_dispatch 填 limit=40 → 只算 40 只、只落 tb-smoke-rows.json、不 commit 正式文件。
+# 手动强制：workflow_dispatch 勾 force=true → 跳过闸门重算。
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '强制重算（跳过闸门）'
+        required: false
+        default: 'false'
+      limit:
+        description: '冒烟：只算前 N 只，不写正式文件'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tb-daily
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 闸门（纯标准库：这一轮要不要真跑）
+        id: gate
+        env:
+          TB_FORCE: ${{ (inputs.force == 'true' || inputs.limit != '') && '1' || '' }}
+        run: python3 tb_gate.py
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖（pandas / numpy）
+        if: steps.gate.outputs.run == 'true'
+        run: python -m pip install --quiet pandas numpy
+
+      - name: 云端刷新（全市场判定 -> tb-market.json / tb-stocks.json）
+        if: steps.gate.outputs.run == 'true'
+        env:
+          TB_LIMIT: ${{ inputs.limit }}
+          TB_FORCE: ${{ (inputs.force == 'true' || inputs.limit != '') && '1' || '' }}
+        run: python -u -m topsbottoms.cloud_refresh
+
+      - name: Commit data
+        if: steps.gate.outputs.run == 'true' && !inputs.limit
+        run: |
+          for f in tb-market.json tb-stocks.json; do [ -f "$f" ] && git add "$f"; done
+          if git diff --cached --quiet; then echo "数据无变化"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: tb daily $(date +%F) [skip ci]"
+          ok=0
+          for i in 1 2 3 4 5; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
+            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then echo "::error::连续 5 次推送失败，数据未上云"; exit 1; fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: steps.gate.outputs.run == 'true' && !inputs.limit
+        run: |
+          for f in tb-market.json tb-stocks.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
+            echo "purged $f"
+          done
