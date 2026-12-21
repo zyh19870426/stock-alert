@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-18T20:53:21+08:00",
+ "generatedAt": "2026-12-21T14:59:01+08:00",
  "elapsedSec": 993.2,
  "dataDate": "2026-12-18",
  "targetDate": "2026-12-21",
@@ -56,42 +56,7 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "000886",
-   "sym": "sz000886",
-   "name": "海南高速",
-   "amtRatio": 8.7157,
-   "amount": 316881164,
-   "amountYi": 3.17,
-   "lbc": 1,
-   "close": 4.08,
-   "prevClose": 3.73,
-   "limitUp": 4.1,
-   "limitDown": 3.36,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "002609",
-   "sym": "sz002609",
-   "name": "捷顺科技",
-   "amtRatio": 7.8635,
-   "amount": 264886199,
-   "amountYi": 2.65,
-   "lbc": 1,
-   "close": 8.2,
-   "prevClose": 7.45,
-   "limitUp": 8.2,
-   "limitDown": 6.71,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [
   {
    "code": "000881",
@@ -263,5 +228,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2026-12-21T14:59:01+08:00",
+  "date": "2026-12-21",
+  "targetDate": "2026-12-21",
+  "clearedCodes": [
+   "000886",
+   "002609"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
