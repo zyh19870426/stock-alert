@@ -1,31 +1,29 @@
 {
  "schema": 1,
- "asOf": "2026-12-18",
- "positions": [
+ "asOf": "2026-12-21",
+ "positions": [],
+ "pending": [
   {
-   "code": "001208",
-   "name": "华菱线缆",
-   "buyDate": "2026-12-18",
-   "buyPrice": 12.29,
-   "cost": 12.29,
-   "shares": 34900,
-   "highWater": 13.58,
-   "signalDate": "2026-12-17",
-   "auto": true
+   "code": "001325",
+   "name": "元创股份",
+   "signalDate": "2026-12-21",
+   "buyDate": "2026-12-22",
+   "limitUp": 35.86,
+   "prevClose": 32.6,
+   "amtRatio": 8.0969,
+   "amount": 132122871
   },
   {
-   "code": "000881",
-   "name": "中广核技",
-   "buyDate": "2026-12-18",
-   "buyPrice": 6.66,
-   "cost": 6.66,
-   "shares": 64500,
-   "highWater": 6.88,
-   "signalDate": "2026-12-17",
-   "auto": true
+   "code": "001220",
+   "name": "世盟股份",
+   "signalDate": "2026-12-21",
+   "buyDate": "2026-12-22",
+   "limitUp": 30.04,
+   "prevClose": 27.31,
+   "amtRatio": 5.8951,
+   "amount": 129756518
   }
  ],
- "pending": [],
  "closed": [
   {
    "code": "600983",
@@ -123,6 +121,34 @@
    "heldDays": 1,
    "shares": 28000,
    "pnlAmt": -37240.0,
+   "auto": true
+  },
+  {
+   "code": "001208",
+   "name": "华菱线缆",
+   "buyDate": "2026-12-18",
+   "sellDate": "2026-12-21",
+   "buyPrice": 12.29,
+   "sellPrice": 12.78,
+   "reason": "断板",
+   "pnlPct": 3.99,
+   "heldDays": 1,
+   "shares": 34900,
+   "pnlAmt": 17101.0,
+   "auto": true
+  },
+  {
+   "code": "000881",
+   "name": "中广核技",
+   "buyDate": "2026-12-18",
+   "sellDate": "2026-12-21",
+   "buyPrice": 6.66,
+   "sellPrice": 7.06,
+   "reason": "断板",
+   "pnlPct": 6.01,
+   "heldDays": 1,
+   "shares": 64500,
+   "pnlAmt": 25800.0,
    "auto": true
   }
  ]
