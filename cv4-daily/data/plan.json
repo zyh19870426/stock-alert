@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-18T17:00:39+08:00",
- "dataDate": "2026-12-18",
- "targetDate": "2026-12-21",
- "elapsedSec": 545.7,
+ "generatedAt": "2026-12-21T17:41:33+08:00",
+ "dataDate": "2026-12-21",
+ "targetDate": "2026-12-22",
+ "elapsedSec": 553.0,
  "gate": {
   "open": false,
-  "benchPrevClose": 3992.54,
-  "benchMA60": 4119.62,
-  "note": "沪深300 前收 3992.54 MA60 4119.62 → 关"
+  "benchPrevClose": 3990.7,
+  "benchMA60": 4111.8,
+  "note": "沪深300 前收 3990.70 MA60 4111.80 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,90 +23,55 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1153607.0158240001,
+ "q33": 1152479.1379803978,
  "dataHealth": {
   "poolTotal": 4424,
-  "scanned": 4355,
+  "scanned": 4356,
   "fresh": 4425,
-  "cached": 138,
+  "cached": 136,
   "failed": 0,
   "failRate": 0.0,
   "level": "fresh",
   "hs300": 283
  },
  "signals": {
-  "cold": 6,
-  "hs300": 4,
+  "cold": 3,
+  "hs300": 2,
   "list": [
    {
-    "code": "002818",
-    "name": "富森美",
-    "refDate": "2026-12-18",
-    "refPrice": 11.4,
-    "dd": -7.01
+    "code": "002420",
+    "name": "毅昌科技",
+    "refDate": "2026-12-21",
+    "refPrice": 6.46,
+    "dd": -8.5
    },
    {
-    "code": "301318",
-    "name": "维海德",
-    "refDate": "2026-12-18",
-    "refPrice": 23.25,
-    "dd": -5.72
+    "code": "600894",
+    "name": "广日股份",
+    "refDate": "2026-12-21",
+    "refPrice": 7.63,
+    "dd": -6.5
    },
    {
-    "code": "600020",
-    "name": "中原高速",
-    "refDate": "2026-12-18",
-    "refPrice": 4.05,
-    "dd": -9.6
+    "code": "600927",
+    "name": "永安期货",
+    "refDate": "2026-12-21",
+    "refPrice": 13.02,
+    "dd": -5.38
    },
    {
-    "code": "600548",
-    "name": "深高速",
-    "refDate": "2026-12-18",
-    "refPrice": 8.56,
-    "dd": -6.65
+    "code": "300454",
+    "name": "深信服",
+    "refDate": "2026-12-21",
+    "refPrice": 152.95,
+    "dd": -3.56
    },
    {
-    "code": "601019",
-    "name": "山东出版",
-    "refDate": "2026-12-18",
-    "refPrice": 7.23,
-    "dd": -8.25
-   },
-   {
-    "code": "605098",
-    "name": "行动教育",
-    "refDate": "2026-12-18",
-    "refPrice": 59.34,
-    "dd": -5.06
-   },
-   {
-    "code": "600028",
-    "name": "中国石化",
-    "refDate": "2026-12-18",
-    "refPrice": 5.67,
-    "dd": -6.28
-   },
-   {
-    "code": "600036",
-    "name": "招商银行",
-    "refDate": "2026-12-18",
-    "refPrice": 42.78,
-    "dd": -3.12
-   },
-   {
-    "code": "600570",
-    "name": "恒生电子",
-    "refDate": "2026-12-18",
-    "refPrice": 22.94,
-    "dd": -5.6
-   },
-   {
-    "code": "603486",
-    "name": "科沃斯",
-    "refDate": "2026-12-18",
-    "refPrice": 58.0,
-    "dd": -7.91
+    "code": "601100",
+    "name": "恒立液压",
+    "refDate": "2026-12-21",
+    "refPrice": 112.6,
+    "dd": -9.19
    }
   ]
  },
@@ -121,7 +86,17 @@
    "refPrice": 12.84,
    "triggerPrice": 12.58,
    "expireDate": "2026-12-30",
-   "daysLeft": 8,
+   "daysLeft": 7,
+   "channel": "cold"
+  },
+  {
+   "code": "002420",
+   "name": "毅昌科技",
+   "refDate": "2026-12-21",
+   "refPrice": 6.46,
+   "triggerPrice": 6.33,
+   "expireDate": "2027-01-04",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -131,7 +106,7 @@
    "refPrice": 11.4,
    "triggerPrice": 11.17,
    "expireDate": "2027-01-01",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -141,7 +116,7 @@
    "refPrice": 40.56,
    "triggerPrice": 39.75,
    "expireDate": "2026-12-30",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -151,7 +126,7 @@
    "refPrice": 21.8,
    "triggerPrice": 21.36,
    "expireDate": "2026-12-25",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "cold"
   },
   {
@@ -161,18 +136,18 @@
    "refPrice": 9.69,
    "triggerPrice": 9.5,
    "expireDate": "2026-12-31",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "cold"
   },
   {
-   "code": "301318",
-   "name": "维海德",
-   "refDate": "2026-12-18",
-   "refPrice": 23.25,
-   "triggerPrice": 22.79,
-   "expireDate": "2027-01-01",
+   "code": "300454",
+   "name": "深信服",
+   "refDate": "2026-12-21",
+   "refPrice": 152.95,
+   "triggerPrice": 149.89,
+   "expireDate": "2027-01-04",
    "daysLeft": 10,
-   "channel": "cold"
+   "channel": "hs300"
   },
   {
    "code": "600020",
@@ -181,7 +156,7 @@
    "refPrice": 4.04,
    "triggerPrice": 3.96,
    "expireDate": "2026-12-25",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "cold"
   },
   {
@@ -191,7 +166,7 @@
    "refPrice": 5.67,
    "triggerPrice": 5.56,
    "expireDate": "2027-01-01",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -201,18 +176,8 @@
    "refPrice": 3.72,
    "triggerPrice": 3.65,
    "expireDate": "2026-12-28",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
-  },
-  {
-   "code": "600036",
-   "name": "招商银行",
-   "refDate": "2026-12-07",
-   "refPrice": 42.44,
-   "triggerPrice": 41.59,
-   "expireDate": "2026-12-21",
-   "daysLeft": 1,
-   "channel": "hs300"
   },
   {
    "code": "600048",
@@ -221,16 +186,6 @@
    "refPrice": 5.41,
    "triggerPrice": 5.3,
    "expireDate": "2026-12-31",
-   "daysLeft": 9,
-   "channel": "hs300"
-  },
-  {
-   "code": "600085",
-   "name": "同仁堂",
-   "refDate": "2026-12-16",
-   "refPrice": 25.11,
-   "triggerPrice": 24.61,
-   "expireDate": "2026-12-30",
    "daysLeft": 8,
    "channel": "hs300"
   },
@@ -241,7 +196,7 @@
    "refPrice": 8.56,
    "triggerPrice": 8.39,
    "expireDate": "2026-12-28",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
   },
   {
@@ -251,8 +206,28 @@
    "refPrice": 22.94,
    "triggerPrice": 22.48,
    "expireDate": "2027-01-01",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
+  },
+  {
+   "code": "600894",
+   "name": "广日股份",
+   "refDate": "2026-12-21",
+   "refPrice": 7.63,
+   "triggerPrice": 7.48,
+   "expireDate": "2027-01-04",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
+   "code": "600927",
+   "name": "永安期货",
+   "refDate": "2026-12-21",
+   "refPrice": 13.02,
+   "triggerPrice": 12.76,
+   "expireDate": "2027-01-04",
+   "daysLeft": 10,
+   "channel": "cold"
   },
   {
    "code": "601019",
@@ -261,8 +236,18 @@
    "refPrice": 7.23,
    "triggerPrice": 7.09,
    "expireDate": "2027-01-01",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
+  },
+  {
+   "code": "601100",
+   "name": "恒立液压",
+   "refDate": "2026-12-21",
+   "refPrice": 112.6,
+   "triggerPrice": 110.35,
+   "expireDate": "2027-01-04",
+   "daysLeft": 10,
+   "channel": "hs300"
   },
   {
    "code": "601228",
@@ -271,7 +256,7 @@
    "refPrice": 3.11,
    "triggerPrice": 3.05,
    "expireDate": "2026-12-25",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "cold"
   },
   {
@@ -281,7 +266,7 @@
    "refPrice": 2.86,
    "triggerPrice": 2.8,
    "expireDate": "2026-12-22",
-   "daysLeft": 2,
+   "daysLeft": 1,
    "channel": "cold"
   },
   {
@@ -291,17 +276,7 @@
    "refPrice": 6.23,
    "triggerPrice": 6.11,
    "expireDate": "2026-12-25",
-   "daysLeft": 5,
-   "channel": "hs300"
-  },
-  {
-   "code": "601916",
-   "name": "浙商银行",
-   "refDate": "2026-12-07",
-   "refPrice": 2.98,
-   "triggerPrice": 2.92,
-   "expireDate": "2026-12-21",
-   "daysLeft": 1,
+   "daysLeft": 4,
    "channel": "hs300"
   },
   {
@@ -311,7 +286,7 @@
    "refPrice": 9.24,
    "triggerPrice": 9.06,
    "expireDate": "2026-12-31",
-   "daysLeft": 9,
+   "daysLeft": 8,
    "channel": "hs300"
   },
   {
@@ -321,18 +296,8 @@
    "refPrice": 27.16,
    "triggerPrice": 26.62,
    "expireDate": "2026-12-30",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
-  },
-  {
-   "code": "603486",
-   "name": "科沃斯",
-   "refDate": "2026-12-18",
-   "refPrice": 58.0,
-   "triggerPrice": 56.84,
-   "expireDate": "2027-01-01",
-   "daysLeft": 10,
-   "channel": "hs300"
   },
   {
    "code": "605098",
@@ -341,19 +306,20 @@
    "refPrice": 59.34,
    "triggerPrice": 58.15,
    "expireDate": "2027-01-01",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   }
  ],
  "closed": [],
  "notes": [
-  "600894 观察 10 日到期未回踩 → 作废",
-  "600007 回踩触发但闸门【关】→ 机会作废",
-  "300977 回踩触发但闸门【关】→ 机会作废",
-  "603276 回踩触发但闸门【关】→ 机会作废"
+  "600036 观察 10 日到期未回踩 → 作废",
+  "601916 观察 10 日到期未回踩 → 作废",
+  "600085 回踩触发但闸门【关】→ 机会作废",
+  "301318 回踩触发但闸门【关】→ 机会作废",
+  "603486 回踩触发但闸门【关】→ 机会作废"
  ],
  "ledger": {
-  "asOf": "2026-12-18",
+  "asOf": "2026-12-21",
   "positions": 0,
   "pending": 0,
   "watch": 23,

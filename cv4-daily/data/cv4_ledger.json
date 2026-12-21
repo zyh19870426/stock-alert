@@ -1,23 +1,7 @@
 {
  "version": "1.0",
- "asOf": "2026-12-18",
+ "asOf": "2026-12-21",
  "watch": {
-  "600036": {
-   "name": "招商银行",
-   "refDate": "2026-12-07",
-   "trigDate": "2026-12-07",
-   "refPrice": 42.44,
-   "expireDate": "2026-12-21",
-   "channel": "hs300"
-  },
-  "601916": {
-   "name": "浙商银行",
-   "refDate": "2026-12-07",
-   "trigDate": "2026-12-07",
-   "refPrice": 2.98,
-   "expireDate": "2026-12-21",
-   "channel": "hs300"
-  },
   "601518": {
    "name": "吉林高速",
    "refDate": "2026-12-08",
@@ -98,14 +82,6 @@
    "expireDate": "2026-12-30",
    "channel": "cold"
   },
-  "600085": {
-   "name": "同仁堂",
-   "refDate": "2026-12-16",
-   "trigDate": "2026-12-16",
-   "refPrice": 25.11,
-   "expireDate": "2026-12-30",
-   "channel": "hs300"
-  },
   "300453": {
    "name": "三鑫医疗",
    "refDate": "2026-12-17",
@@ -135,14 +111,6 @@
    "refDate": "2026-12-18",
    "trigDate": "2026-12-18",
    "refPrice": 11.4,
-   "expireDate": "2027-01-01",
-   "channel": "cold"
-  },
-  "301318": {
-   "name": "维海德",
-   "refDate": "2026-12-18",
-   "trigDate": "2026-12-18",
-   "refPrice": 23.25,
    "expireDate": "2027-01-01",
    "channel": "cold"
   },
@@ -178,12 +146,44 @@
    "expireDate": "2027-01-01",
    "channel": "hs300"
   },
-  "603486": {
-   "name": "科沃斯",
-   "refDate": "2026-12-18",
-   "trigDate": "2026-12-18",
-   "refPrice": 58.0,
-   "expireDate": "2027-01-01",
+  "002420": {
+   "name": "毅昌科技",
+   "refDate": "2026-12-21",
+   "trigDate": "2026-12-21",
+   "refPrice": 6.46,
+   "expireDate": "2027-01-04",
+   "channel": "cold"
+  },
+  "600894": {
+   "name": "广日股份",
+   "refDate": "2026-12-21",
+   "trigDate": "2026-12-21",
+   "refPrice": 7.63,
+   "expireDate": "2027-01-04",
+   "channel": "cold"
+  },
+  "600927": {
+   "name": "永安期货",
+   "refDate": "2026-12-21",
+   "trigDate": "2026-12-21",
+   "refPrice": 13.02,
+   "expireDate": "2027-01-04",
+   "channel": "cold"
+  },
+  "300454": {
+   "name": "深信服",
+   "refDate": "2026-12-21",
+   "trigDate": "2026-12-21",
+   "refPrice": 152.95,
+   "expireDate": "2027-01-04",
+   "channel": "hs300"
+  },
+  "601100": {
+   "name": "恒立液压",
+   "refDate": "2026-12-21",
+   "trigDate": "2026-12-21",
+   "refPrice": 112.6,
+   "expireDate": "2027-01-04",
    "channel": "hs300"
   }
  },
