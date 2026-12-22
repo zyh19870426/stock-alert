@@ -1,0 +1,84 @@
+name: holding-temp
+
+# 持仓股温度 · 云端每日刷新（2026-12-22 新建）
+# ----------------------------------------------------------------------------
+# 收盘后由 GitHub Actions 用仓库内数据包（holdtemp/data）直接算「我的持仓」13 只的温度，
+# 写 holding-temp.json 到仓库根；页面 holding-temp.html 多源取最新（同域 → GitHub raw/jsDelivr/gh-proxy），
+# 完全不依赖用户本地电脑开机或本地脚本。
+#
+# 调度：每 15 分钟 + 其它 workflow 完成后叫醒（本仓 schedule 实测漂移 4.5~14.5h，同 tb-daily）。
+# 真跑与否由 ht_gate.py 幂等判定：盘中（<15:10）或已是最新（asOf=最新交易日）直接跳过；
+# 算不出任何一只核心持仓、或缺数据包时退出非 0 不写文件，下一轮自动重试。
+#
+# 数据来源：仓库 holdtemp/data 内数据包（历史底座/成交额矩阵精简列/增量种子到 2026-12-21）
+#          + 腾讯前复权日线补种子之后的新交易日（web.ifzq.gtimg.cn / proxy.finance.qq.com）。
+# 持仓清单取仓库根 config.json -> holdings[]（控制台「我的持仓」同步过来的）；行业成分取 board-members.json。
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_run:
+    workflows: ["tb-daily", "cv4-plan", "espv1-plan", "flow-daily", "nt-trend-daily", "fng-daily", "signals-daily", "sector-fng-daily", "plan-eod"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '强制重算（跳过闸门）'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: holding-temp
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 闸门（这一轮要不要真跑）
+        id: gate
+        env:
+          HT_FORCE: ${{ inputs.force == 'true' && '1' || '' }}
+        run: python3 ht_gate.py
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: '3.11'
+
+      - name: 云端计算（持仓股温度 -> holding-temp.json）
+        if: steps.gate.outputs.run == 'true'
+        run: python -u -m holdtemp.cloud_refresh
+
+      - name: Commit data
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          [ -f holding-temp.json ] && git add holding-temp.json
+          if git diff --cached --quiet; then echo "数据无变化"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: holding-temp update $(date +%F) [skip ci]"
+          ok=0
+          for i in 1 2 3 4 5; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
+            git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then echo "::error::连续 5 次推送失败，数据未上云"; exit 1; fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/holding-temp.json" || true
+          echo "purged holding-temp.json"
