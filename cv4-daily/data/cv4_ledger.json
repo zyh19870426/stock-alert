@@ -1,15 +1,7 @@
 {
  "version": "1.0",
- "asOf": "2026-12-21",
+ "asOf": "2026-12-22",
  "watch": {
-  "601518": {
-   "name": "吉林高速",
-   "refDate": "2026-12-08",
-   "trigDate": "2026-12-08",
-   "refPrice": 2.86,
-   "expireDate": "2026-12-22",
-   "channel": "cold"
-  },
   "600020": {
    "name": "中原高速",
    "refDate": "2026-12-11",
@@ -90,14 +82,6 @@
    "expireDate": "2026-12-31",
    "channel": "cold"
   },
-  "600048": {
-   "name": "保利发展",
-   "refDate": "2026-12-17",
-   "trigDate": "2026-12-17",
-   "refPrice": 5.41,
-   "expireDate": "2026-12-31",
-   "channel": "hs300"
-  },
   "601998": {
    "name": "中信银行",
    "refDate": "2026-12-17",
@@ -146,14 +130,6 @@
    "expireDate": "2027-01-01",
    "channel": "hs300"
   },
-  "002420": {
-   "name": "毅昌科技",
-   "refDate": "2026-12-21",
-   "trigDate": "2026-12-21",
-   "refPrice": 6.46,
-   "expireDate": "2027-01-04",
-   "channel": "cold"
-  },
   "600894": {
    "name": "广日股份",
    "refDate": "2026-12-21",
@@ -170,20 +146,92 @@
    "expireDate": "2027-01-04",
    "channel": "cold"
   },
-  "300454": {
-   "name": "深信服",
-   "refDate": "2026-12-21",
-   "trigDate": "2026-12-21",
-   "refPrice": 152.95,
-   "expireDate": "2027-01-04",
-   "channel": "hs300"
-  },
   "601100": {
    "name": "恒立液压",
    "refDate": "2026-12-21",
    "trigDate": "2026-12-21",
    "refPrice": 112.6,
    "expireDate": "2027-01-04",
+   "channel": "hs300"
+  },
+  "002461": {
+   "name": "珠江啤酒",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 8.79,
+   "expireDate": "2027-01-05",
+   "channel": "cold"
+  },
+  "300659": {
+   "name": "中孚信息",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 11.34,
+   "expireDate": "2027-01-05",
+   "channel": "cold"
+  },
+  "600694": {
+   "name": "大商股份",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 15.19,
+   "expireDate": "2027-01-05",
+   "channel": "cold"
+  },
+  "600960": {
+   "name": "渤海汽车",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 4.18,
+   "expireDate": "2027-01-05",
+   "channel": "cold"
+  },
+  "000001": {
+   "name": "平安银行",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 11.92,
+   "expireDate": "2027-01-05",
+   "channel": "hs300"
+  },
+  "002142": {
+   "name": "宁波银行",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 34.83,
+   "expireDate": "2027-01-05",
+   "channel": "hs300"
+  },
+  "600029": {
+   "name": "南方航空",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 5.2,
+   "expireDate": "2027-01-05",
+   "channel": "hs300"
+  },
+  "600115": {
+   "name": "中国东航",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 3.64,
+   "expireDate": "2027-01-05",
+   "channel": "hs300"
+  },
+  "601288": {
+   "name": "农业银行",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 7.42,
+   "expireDate": "2027-01-05",
+   "channel": "hs300"
+  },
+  "601398": {
+   "name": "工商银行",
+   "refDate": "2026-12-22",
+   "trigDate": "2026-12-22",
+   "refPrice": 8.73,
+   "expireDate": "2027-01-05",
    "channel": "hs300"
   }
  },
