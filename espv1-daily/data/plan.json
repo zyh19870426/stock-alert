@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-21T20:17:47+08:00",
+ "generatedAt": "2026-12-22T15:23:07+08:00",
  "elapsedSec": 756.9,
  "dataDate": "2026-12-21",
  "targetDate": "2026-12-22",
@@ -56,42 +56,7 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "001325",
-   "sym": "sz001325",
-   "name": "元创股份",
-   "amtRatio": 8.0969,
-   "amount": 132122871,
-   "amountYi": 1.32,
-   "lbc": 1,
-   "close": 35.86,
-   "prevClose": 32.6,
-   "limitUp": 35.86,
-   "limitDown": 29.34,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "001220",
-   "sym": "sz001220",
-   "name": "世盟股份",
-   "amtRatio": 5.8951,
-   "amount": 129756518,
-   "amountYi": 1.3,
-   "lbc": 1,
-   "close": 30.04,
-   "prevClose": 27.31,
-   "limitUp": 30.04,
-   "limitDown": 24.58,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [],
  "ledger": {
   "asOf": "2026-12-21",
@@ -268,5 +233,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2026-12-22T15:23:07+08:00",
+  "date": "2026-12-22",
+  "targetDate": "2026-12-22",
+  "clearedCodes": [
+   "001325",
+   "001220"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
