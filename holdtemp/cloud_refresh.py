@@ -281,6 +281,17 @@ def main():
         hold_bars[c] = get_bar(c)
         if hold_bars[c][0]:
             all_bars[c] = hold_bars[c][0]
+    # 收盘后首轮：个别持仓没拿到今日 bar 时（接口刚切换/尚未落定），隔 3 秒补拉一次；
+    # 仍没有则视为停牌（正常保留其最后交易日），不会把盘中半截数据写进去。
+    if end_date == today:
+        stale = [c for c, (b, _) in hold_bars.items() if b and b["date"][-1] < today]
+        if stale:
+            time.sleep(3)
+            for c in stale:
+                nb, nr = get_bar(c)
+                if nb and nb["date"][-1] > hold_bars[c][0]["date"][-1]:
+                    hold_bars[c] = (nb, nr)
+                    all_bars[c] = nb
 
     def sample_members(bk):
         ms = sorted(c for c in mem.get(bk, []) if c in store_codes)

@@ -61,8 +61,8 @@ def gate(base: Path | None = None, force: bool = False) -> dict:
     res = {"d": d, "now": now.strftime("%Y-%m-%d %H:%M"), "asof": asof}
     if force:
         res.update(do=True, reason="force")
-    elif d == today and hhmm < "1510":
-        res.update(do=False, reason="当日日线未定盘（盘中/刚收盘）")
+    elif d == today and hhmm < "1520":
+        res.update(do=False, reason="当日日线未定盘（盘中/刚收盘（NEW 日线尚未全市场落定））")
     elif asof and asof >= d:
         res.update(do=False, reason=f"已是最新（asof={asof}）")
     else:
