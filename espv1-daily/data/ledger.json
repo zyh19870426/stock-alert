@@ -1,29 +1,31 @@
 {
  "schema": 1,
- "asOf": "2026-12-21",
- "positions": [],
- "pending": [
+ "asOf": "2026-12-22",
+ "positions": [
   {
    "code": "001325",
    "name": "元创股份",
-   "signalDate": "2026-12-21",
    "buyDate": "2026-12-22",
-   "limitUp": 35.86,
-   "prevClose": 32.6,
-   "amtRatio": 8.0969,
-   "amount": 132122871
+   "buyPrice": 36.86,
+   "cost": 36.86,
+   "shares": 11600,
+   "highWater": 39.45,
+   "signalDate": "2026-12-21",
+   "auto": true
   },
   {
    "code": "001220",
    "name": "世盟股份",
-   "signalDate": "2026-12-21",
    "buyDate": "2026-12-22",
-   "limitUp": 30.04,
-   "prevClose": 27.31,
-   "amtRatio": 5.8951,
-   "amount": 129756518
+   "buyPrice": 29.97,
+   "cost": 29.97,
+   "shares": 14300,
+   "highWater": 31.1,
+   "signalDate": "2026-12-21",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",

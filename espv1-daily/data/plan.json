@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-22T15:23:07+08:00",
- "elapsedSec": 756.9,
- "dataDate": "2026-12-21",
- "targetDate": "2026-12-22",
- "today": "2026-12-21",
+ "generatedAt": "2026-12-22T19:52:57+08:00",
+ "elapsedSec": 823.7,
+ "dataDate": "2026-12-22",
+ "targetDate": "2026-12-23",
+ "today": "2026-12-22",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-21 20:17:46",
+  "bjNow": "2026-12-22 19:52:56",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -40,48 +40,105 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-21",
+  "date": "2026-12-22",
   "paused": false,
-  "zbMa": 0.4055303124768311,
-  "premLag": -0.019534982814118012,
+  "zbMa": 0.425605192134524,
+  "premLag": -0.017830213251117253,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.3643410852713178,
-  "boardCount": 91,
-  "regToday": 0.1864406779661017,
+  "zbRateToday": 0.46835443037974683,
+  "boardCount": 44,
+  "regToday": 0.14444444444444443,
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [],
- "positions": [],
+ "candidates": [
+  {
+   "code": "603352",
+   "sym": "sh603352",
+   "name": "至信股份",
+   "amtRatio": 6.9671,
+   "amount": 97905990,
+   "amountYi": 0.98,
+   "lbc": 1,
+   "close": 22.87,
+   "prevClose": 20.79,
+   "limitUp": 22.87,
+   "limitDown": 18.71,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  },
+  {
+   "code": "000985",
+   "sym": "sz000985",
+   "name": "大庆华科",
+   "amtRatio": 6.2456,
+   "amount": 115215292,
+   "amountYi": 1.15,
+   "lbc": 1,
+   "close": 16.47,
+   "prevClose": 14.97,
+   "limitUp": 16.47,
+   "limitDown": 13.47,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  }
+ ],
+ "positions": [
+  {
+   "code": "001220",
+   "sym": "sz001220",
+   "name": "世盟股份",
+   "shares": 14300,
+   "cost": 29.97,
+   "costC": 2997,
+   "highWater": 31.1,
+   "highWaterC": 3110,
+   "entryDate": "2026-12-22",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 23.98,
+   "stopC": 2398,
+   "trail": 24.88,
+   "trailC": 2488,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  },
+  {
+   "code": "001325",
+   "sym": "sz001325",
+   "name": "元创股份",
+   "shares": 11600,
+   "cost": 36.86,
+   "costC": 3686,
+   "highWater": 39.45,
+   "highWaterC": 3945,
+   "entryDate": "2026-12-22",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 29.49,
+   "stopC": 2949,
+   "trail": 31.56,
+   "trailC": 3156,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  }
+ ],
  "ledger": {
-  "asOf": "2026-12-21",
-  "pending": [
-   {
-    "code": "001325",
-    "name": "元创股份",
-    "signalDate": "2026-12-21",
-    "buyDate": "2026-12-22",
-    "limitUp": 35.86,
-    "prevClose": 32.6,
-    "amtRatio": 8.0969,
-    "amount": 132122871
-   },
-   {
-    "code": "001220",
-    "name": "世盟股份",
-    "signalDate": "2026-12-21",
-    "buyDate": "2026-12-22",
-    "limitUp": 30.04,
-    "prevClose": 27.31,
-    "amtRatio": 5.8951,
-    "amount": 129756518
-   }
-  ],
+  "asOf": "2026-12-22",
+  "pending": [],
   "closed": [
    {
     "code": "600983",
@@ -211,8 +268,9 @@
    }
   ],
   "events": [
-   "卖出 001208 华菱线缆：2026-12-21 12.78（断板，+3.99%，持有1日）",
-   "卖出 000881 中广核技：2026-12-21 7.06（断板，+6.01%，持有1日）"
+   "买入 001325 元创股份：2026-12-22 开盘 36.86 × 11600股",
+   "买入 001220 世盟股份：2026-12-22 开盘 29.97 × 14300股",
+   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
@@ -233,15 +291,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2026-12-22T15:23:07+08:00",
-  "date": "2026-12-22",
-  "targetDate": "2026-12-22",
-  "clearedCodes": [
-   "001325",
-   "001220"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
