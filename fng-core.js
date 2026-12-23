@@ -1,14 +1,19 @@
 /* ============================================================
- *  A股恐贪指数 · 核心算法 fng-core.js（公开数据独立复刻 v3）
+ *  A股恐贪指数 · 口径定义 fng-core.js（韭圈五因子等权 v4）
  * ============================================================
- *  数据：沪深300、国债指数、上证指数、深证成指、国证2000日线。
- *  因子：股债20日回报差、两市成交热度、股价强度、已实现波动率。
- *  链路：每因子截至当日扩展历史右秩分位 → 估计权重合成 →
- *        合成分再截至当日扩展历史右秩分位（最少250个合成分）。
- *
- *  重要：所有分位只使用当日及以前的数据。旧 rolling_v2 最后一步使用
- *        1331点全样本秩，含前视偏差，已弃用，不能作为实时监控口径。
- *  本版本最新值沿用可因果复现的 21.11（2026-12-09）。
+ *  2026-12-23 按用户授权切换为韭圈官方口径：
+ *  五因子等权（各 20%），每因子相对其均值偏离程度映射为 0-100 分，
+ *  50 为中立；主值直接采用韭圈官方恐贪值，不再使用 v3 估计权重。
+ *  五因子（官方现行，杠杆率因延迟暂不纳入）：
+ *    ① 指数波动：50ETF期权波动率（反向：波动低→贪婪）
+ *    ② 避险天堂：股债回报差（沪深300近20日回报 − 国债净价指数回报）
+ *    ③ 升贴水率：沪深300股指期货次月、10日平均、年化升贴水率
+ *    ④ 两市成交额
+ *    ⑤ 股价强度：创近一年新高个股数量占比
+ *  存档 days 行（13 列）：
+ *    [d, v, r_bx, r_wz, r_strength, r_volatility,
+ *     p_bx, p_wz, p_strength, p_volatility, comp, p_premium, r_premium]
+ *  p_* 为贪婪方向 0-100 分（volatility 已反向），r_* 为官方原始读数。
  * ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -16,18 +21,19 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = 3;
-  var ALGO = 'public-four-factor-expanding-v3';
+  var VERSION = 4;
+  var ALGO = 'jiucaishuo-five-factor-equal-v4';
   var FACTOR_WIN = 250;
   var FINAL_WIN = 250;
   var ANN = 250;
-  var RAW_SUM = 0.36 + 0.035 + 0.18 + 0.19;
+  var RAW_SUM = 1;
 
   var COMPONENTS = [
-    { k: 'bx', name: '股债回报差', w: 0.36 / RAW_SUM, invert: false, desc: '沪深300与国债指数过去20日回报率之差' },
-    { k: 'wz', name: '两市成交热度', w: 0.035 / RAW_SUM, invert: false, desc: '上证与深证成交金额之和的公开行情代理' },
-    { k: 'strength', name: '股价强度', w: 0.18 / RAW_SUM, invert: false, desc: '国证2000创120日新高的20日平均占比' },
-    { k: 'volatility', name: '波动率', w: 0.19 / RAW_SUM, invert: true, desc: '沪深300过去20日已实现波动率，反向计分' }
+    { k: 'volatility', name: '指数波动', w: 0.2, invert: false, desc: '50ETF期权波动率（波动越高越恐惧，分数已反向）' },
+    { k: 'bx', name: '避险天堂·股债回报差', w: 0.2, invert: false, desc: '过去20交易日沪深300回报率 − 国债净价指数回报率' },
+    { k: 'premium', name: '升贴水率', w: 0.2, invert: false, desc: '沪深300股指期货次月、10日平均年化升贴水率' },
+    { k: 'wz', name: '两市成交额', w: 0.2, invert: false, desc: '两市成交额相对平均水平的偏离程度' },
+    { k: 'strength', name: '股价强度', w: 0.2, invert: false, desc: '创近一年新高个股数量占比' }
   ];
 
   var ZONES = [
@@ -201,19 +207,23 @@
   function num(x) { return (x == null || x === '') ? null : Number(x); }
 
   function packSeries(series, raws) {
-    var keys = ['bx', 'wz', 'strength', 'volatility'];
     return series.map(function (s, i) {
       var r = raws[i] || s.raw || {}, p = s.parts || {};
-      return [s.d, s.v, sig(r.bx), sig(r.wz), sig(r.strength), sig(r.volatility), p.bx, p.wz, p.strength, p.volatility, sig(s.comp)];
+      return [s.d, sig(s.v), sig(r.bx), sig(r.wz), sig(r.strength), sig(r.volatility),
+        p.bx, p.wz, p.strength, p.volatility, sig(s.comp), p.premium, sig(r.premium)];
     });
   }
 
   function unpackSeries(arr) {
     var series = [], raws = [];
     for (var i = 0; i < (arr || []).length; i++) {
-      var row = arr[i];
-      var raw = { bx: num(row[2]), wz: num(row[3]), strength: num(row[4]), volatility: num(row[5]) };
-      var parts = row.length >= 10 ? { bx: num(row[6]), wz: num(row[7]), strength: num(row[8]), volatility: num(row[9]) } : null;
+      var row = arr[i], v4 = row.length >= 13;
+      var raw = v4
+        ? { bx: num(row[2]), wz: num(row[3]), strength: num(row[4]), volatility: num(row[5]), premium: num(row[12]) }
+        : { bx: num(row[2]), wz: num(row[3]), strength: num(row[4]), volatility: num(row[5]), premium: null };
+      var parts = v4
+        ? { bx: num(row[6]), wz: num(row[7]), strength: num(row[8]), volatility: num(row[9]), premium: num(row[11]) }
+        : (row.length >= 10 ? { bx: num(row[6]), wz: num(row[7]), strength: num(row[8]), volatility: num(row[9]), premium: null } : null);
       raws.push(raw);
       series.push({ d: row[0], v: num(row[1]), raw: raw, parts: parts, comp: num(row[10]) });
     }

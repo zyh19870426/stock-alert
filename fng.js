@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /* eslint-disable */
 /**
- * A股恐贪指数 · 每日记录（公开数据独立复刻 v3）
- * 只使用截至当日的扩展历史分位，不使用全样本未来秩。
+ * A股恐贪指数 · 每日记录（韭圈五因子等权 v4）
+ * 主值直接采用韭圈官方恐贪值，五因子分位/原始值取官方公开接口；
+ * 已存档历史日期冻结（不回改），仅追加新交易日与补齐当日因子。
  * 用法：
- *   node fng.js             补齐新交易日；已存档日期保持不变
- *   node fng.js --backfill  按当前算法全量重算
+ *   node fng.js             补齐新交易日
+ *   node fng.js --backfill  按官方历史全量重建（仅用于口径切换/修复）
  *   node fng.js --dry       只打印，不写文件
  *   node fng.js --report    打印最近15天
  *   node fng.js --no-push  不推送
@@ -14,15 +15,15 @@ const fs = require('fs')
 const path = require('path')
 const core = require('./fng-core.js')
 const push = require('./push.js')
-const KS = require('./kline-source.js')
 
 const DIR = __dirname
 const HIST_PATH = path.join(DIR, 'fng-history.json')
 const CONFIG_PATH = path.join(DIR, 'config.json')
-const SYMBOLS = { hs300: 'sh000300', gz: 'sh000012', sh: 'sh000001', sz: 'sz399001', zz2000: 'sz399303' }
-const FETCH_KLINE = 1600
-const KEEP = 1100
+const OFFICIAL_URL = 'https://ai2.jiucaishuo.com/api/fear-greed'
+const KEEP = 1600
 const CLOSE_HM = '15:05'   // 北京时间收盘定盘闸门：盘中严禁写当日
+const FACTOR_KEYS = ['volatility', 'bx', 'premium', 'wz', 'strength']
+const MAX_DAILY_JUMP = 55  // 官方历史单日最大 |Δ|=50.25（2026-02-02），留安全余量
 
 function bjClock() {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -36,26 +37,42 @@ function shouldSkipIntraday(clk, lastDataDay) {
   return clk.date === lastDataDay && clk.hm < CLOSE_HM
 }
 
-async function fetchKline(symbol) {
-  const j = await KS.fetchKlineJson(symbol, FETCH_KLINE)
-  const node = j && j.data && j.data[symbol]
-  const rows = node && (node.day || node.qfqday || node.qfq_day)
-  if (!Array.isArray(rows) || !rows.length) throw new Error(symbol + ' K线无数据')
-  const out = []
-  for (const r of rows) {
-    const d = String(r[0] || '').slice(0, 10)
-    const c = Number(r[2]), v = Number(r[5])
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !isFinite(c) || !isFinite(v)) continue
-    out.push({ d, c, v })
-  }
-  out.sort((a, b) => a.d.localeCompare(b.d))
-  if (!out.length) throw new Error(symbol + ' K线字段异常')
-  return out
+async function fetchOfficial() {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 20000)
+  try {
+    const r = await fetch(OFFICIAL_URL, {
+      signal: ctl.signal,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Referer': 'https://funddb.cn/' }
+    })
+    if (!r.ok) throw new Error('官方接口 HTTP ' + r.status)
+    return await r.json()
+  } finally { clearTimeout(timer) }
 }
 
-async function fetchAll() {
-  const entries = await Promise.all(Object.keys(SYMBOLS).map(async k => [k, await fetchKline(SYMBOLS[k])]))
-  return Object.fromEntries(entries)
+function validateOfficial(j, clk) {
+  if (!j || !/^\d{4}-\d{2}-\d{2}$/.test(j.date || '')) throw new Error('官方接口返回日期异常')
+  if (j.date > clk.date) throw new Error('官方接口日期超前：' + j.date)
+  if (typeof j.value !== 'number' || j.value < 0 || j.value > 100) throw new Error('官方恐贪值异常：' + j.value)
+  if (!Array.isArray(j.history) || j.history.length < 100) throw new Error('官方历史序列异常')
+  if (j.history[j.history.length - 1].date !== j.date || Math.abs(j.history[j.history.length - 1].value - j.value) > 0.01) {
+    throw new Error('官方历史末条与主值不一致')
+  }
+  if (!Array.isArray(j.factors) || j.factors.length !== 5) throw new Error('官方因子数不是 5：' + (j.factors || []).length)
+  for (const k of FACTOR_KEYS) {
+    const f = j.factors.find(x => x.key === k)
+    if (!f || !Array.isArray(f.series) || !f.series.length) throw new Error('官方因子缺失：' + k)
+    const last = f.series[f.series.length - 1]
+    if (last.date !== j.date || typeof last.pct_all !== 'number' || last.pct_all < 0 || last.pct_all > 100) {
+      throw new Error('官方因子末条异常：' + k)
+    }
+  }
+  const h = j.history
+  const prev = h[h.length - 2]
+  if (prev && Math.abs(j.value - prev.value) > MAX_DAILY_JUMP) {
+    throw new Error('官方单日跳变超阈值：' + prev.value + ' → ' + j.value)
+  }
+  return true
 }
 
 function loadHist() {
@@ -67,16 +84,15 @@ function loadHist() {
   } catch (e) { return { meta: null, series: [], raws: [] } }
 }
 
-function buildFile(series, raws) {
+function buildFile(series, raws, officialDate) {
   return {
     v: core.VERSION,
     algo: core.ALGO,
-    name: 'A股恐贪指数（公开数据独立复刻）',
-    note: '0-100，越大越贪婪；所有分位仅使用当日及以前数据，不使用全样本未来秩。',
-    win: core.FACTOR_WIN,
-    finalWin: core.FINAL_WIN,
+    name: 'A股恐贪指数（韭圈五因子等权口径）',
+    note: '0-100，越大越贪婪；主值与五因子分位来自韭圈公开接口，已存档历史日期冻结不回改。',
     w: core.COMPONENTS.reduce((m, c) => (m[c.k] = c.w, m), {}),
-    src: '沪深300/国债指数/上证/深证/国证2000公开日线；成交热度为指数成交字段代理',
+    src: '韭圈公开恐贪接口 /api/fear-greed（50ETF期权波动率、股债回报差、IF次月升贴水、两市成交额、创新高占比，等权）',
+    officialDate,
     updated: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(' ', 'T') + '+08:00',
     days: core.packSeries(series, raws)
   }
@@ -121,6 +137,20 @@ async function maybeAlertExtreme(cfg, series) {
   return { pushed: true, via: r.via, title: msg.title }
 }
 
+/** 把官方因子分位整理成贪婪方向 0-100 分与原始读数 */
+function factorMaps(j) {
+  const parts = {}, raws = {}
+  for (const f of j.factors) {
+    for (const r of f.series) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) continue
+      if (!parts[r.date]) { parts[r.date] = {}; raws[r.date] = {} }
+      parts[r.date][f.key] = f.key === 'volatility' ? (100 - r.pct_all) : r.pct_all
+      raws[r.date][f.key] = r.value
+    }
+  }
+  return { parts, raws }
+}
+
 async function main() {
   const backfill = process.argv.includes('--backfill')
   const dry = process.argv.includes('--dry')
@@ -134,58 +164,48 @@ async function main() {
     return
   }
 
-  console.log('抓取五组公开指数日线 …')
-  const data = await fetchAll()
-  for (const k of Object.keys(SYMBOLS)) console.log('  ' + SYMBOLS[k] + ': ' + data[k].length + ' 天，' + data[k][0].d + ' ~ ' + data[k][data[k].length - 1].d)
-  console.log('计算纯因果恐贪指数 …')
-  const built = core.buildSeries(data)
-
-  // 收盘闸门：数据末日是今天且未到 15:05 ⇒ 抓到的是盘中未定盘，严禁写存档
+  console.log('抓取韭圈官方恐贪接口 …')
+  const j = await fetchOfficial()
   const clk = bjClock()
-  const lastDataDay = built.series.length ? built.series[built.series.length - 1].d : ''
-  if (shouldSkipIntraday(clk, lastDataDay)) {
-    console.log('[gate] SKIP 盘中未定盘：dataDate=' + lastDataDay + ' 北京现时 ' + clk.hm + ' < ' + CLOSE_HM + '，不写存档')
+  validateOfficial(j, clk)
+  console.log('  官方日期 ' + j.date + '，恐贪 ' + j.value + '（' + core.zone(j.value).text + '），历史 ' + j.history.length + ' 天，五因子各 ' + j.factors[0].series.length + ' 天')
+
+  // 收盘闸门：官方日期是今天且未到 15:05 ⇒ 盘中，严禁写存档
+  if (shouldSkipIntraday(clk, j.date)) {
+    console.log('[gate] SKIP 盘中未定盘：dataDate=' + j.date + ' 北京现时 ' + clk.hm + ' < ' + CLOSE_HM + '，不写存档')
     return
   }
 
-  // 逐日原始值对账：好日照常冻结；盘中半成品 / 量纲断层日解冻重算（容差 2%，只修实质异常）
-  const freshByDate = {}, prevByDate = {}, frozen = {}, repaired = []
-  for (const s of built.series) freshByDate[s.d] = s.raw
-  for (const s of prev.series) prevByDate[s.d] = true
-  if (!backfill) {
-    for (let i = 0; i < prev.series.length; i++) {
-      const s = prev.series[i], fresh = freshByDate[s.d]
-      let bad = !fresh
-      if (fresh) {
-        for (const k of ['bx', 'wz', 'strength', 'volatility']) {
-          const a = prev.raws[i] && prev.raws[i][k], b = fresh[k]
-          if (a == null || b == null) { if (a !== b) { bad = true; break } continue }
-          if (Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-9) > 0.02) { bad = true; break }
-        }
-      }
-      if (bad) repaired.push(s.d)
-      else frozen[s.d] = { v: s.v, raw: prev.raws[i], parts: s.parts, comp: s.comp }
-    }
-    if (repaired.length) console.log('[repair] 原始值对账发现 ' + repaired.length + ' 个异常日，已解冻重算：' +
-      (repaired.length > 10 ? repaired.slice(0, 5).join(',') + ' ... ' + repaired.slice(-5).join(',') : repaired.join(',')))
-  }
+  const { parts, raws } = factorMaps(j)
+  const oldByDate = {}
+  for (let i = 0; i < prev.series.length; i++) oldByDate[prev.series[i].d] = { v: prev.series[i].v, parts: prev.series[i].parts, raw: prev.raws[i], comp: prev.series[i].comp }
+
   const byDate = {}
-  for (const s of built.series) byDate[s.d] = { v: s.v, raw: s.raw, parts: s.parts, comp: s.comp }
-  for (const d in frozen) byDate[d] = frozen[d]
+  for (const h of j.history) {
+    const d = h.date, old = oldByDate[d]
+    // 已存档历史日期冻结；仅新日期或「今天」允许写入/覆盖（官方可能修正当日初值）
+    if (old && !backfill && d !== clk.date) {
+      byDate[d] = { v: old.v, parts: parts[d] || old.parts, raw: raws[d] || old.raw, comp: old.comp }
+    } else {
+      const p = parts[d] || null, r = raws[d] || null
+      const comp = p ? FACTOR_KEYS.reduce((s, k) => s + core.COMPONENTS.find(c => c.k === k).w * (p[k] == null ? 50 : p[k]), 0) : null
+      byDate[d] = { v: h.value, parts: p, raw: r, comp }
+    }
+  }
   const dates = Object.keys(byDate).sort()
   const keep = dates.length > KEEP ? dates.slice(dates.length - KEEP) : dates
   const series = keep.map(d => Object.assign({ d }, byDate[d]))
-  const raws = series.map(s => s.raw)
-  const newDayCount = backfill ? 0 : series.filter(s => !prevByDate[s.d]).length
+  const outRaws = series.map(s => s.raw || {})
+  const newDayCount = backfill ? 0 : series.filter(s => !oldByDate[s.d]).length
   const last = series[series.length - 1]
 
   if (dry) {
     console.log('== dry 模式，不写文件 ==')
-    console.log('  存档 ' + series.length + ' 天，新增 ' + newDayCount + ' 天，修复 ' + repaired.length + ' 天；最新 ' + last.d + ' = ' + last.v.toFixed(2) + '（' + core.zone(last.v).text + '）')
+    console.log('  存档 ' + series.length + ' 天，新增 ' + newDayCount + ' 天；最新 ' + last.d + ' = ' + last.v.toFixed(2) + '（' + core.zone(last.v).text + '）')
     return
   }
 
-  const out = buildFile(series, raws)
+  const out = buildFile(series, outRaws, j.date)
   const prevDays = prev.meta && prev.meta.days ? JSON.stringify(prev.meta.days) : ''
   if (JSON.stringify(out.days) === prevDays) {
     console.log('存档无变化：' + series.length + ' 天，最新 ' + last.d + ' = ' + last.v.toFixed(2) + '。')
@@ -199,4 +219,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error('出错: ' + (e && e.message ? e.message : e)); process.exit(1) })
-module.exports = { fetchKline, fetchAll, loadHist, buildFile, extremeMessage, pulseMessage, maybeAlertExtreme, HIST_PATH, KEEP, bjClock, CLOSE_HM, shouldSkipIntraday }
+module.exports = { fetchOfficial, validateOfficial, factorMaps, loadHist, buildFile, extremeMessage, pulseMessage, maybeAlertExtreme, HIST_PATH, KEEP, bjClock, CLOSE_HM, shouldSkipIntraday }
