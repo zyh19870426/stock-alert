@@ -22,6 +22,19 @@ const CONFIG_PATH = path.join(DIR, 'config.json')
 const SYMBOLS = { hs300: 'sh000300', gz: 'sh000012', sh: 'sh000001', sz: 'sz399001', zz2000: 'sz399303' }
 const FETCH_KLINE = 1600
 const KEEP = 1100
+const CLOSE_HM = '15:05'   // 北京时间收盘定盘闸门：盘中严禁写当日
+
+function bjClock() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+  }).formatToParts(new Date())
+  const g = t => (parts.find(p => p.type === t) || {}).value || ''
+  return { date: g('year') + '-' + g('month') + '-' + g('day'), hm: g('hour') + ':' + g('minute') }
+}
+function shouldSkipIntraday(clk, lastDataDay) {
+  return clk.date === lastDataDay && clk.hm < CLOSE_HM
+}
 
 async function fetchKline(symbol) {
   const j = await KS.fetchKlineJson(symbol, FETCH_KLINE)
@@ -127,8 +140,35 @@ async function main() {
   console.log('计算纯因果恐贪指数 …')
   const built = core.buildSeries(data)
 
-  const frozen = {}
-  if (!backfill) for (let i = 0; i < prev.series.length; i++) frozen[prev.series[i].d] = { v: prev.series[i].v, raw: prev.raws[i], parts: prev.series[i].parts, comp: prev.series[i].comp }
+  // 收盘闸门：数据末日是今天且未到 15:05 ⇒ 抓到的是盘中未定盘，严禁写存档
+  const clk = bjClock()
+  const lastDataDay = built.series.length ? built.series[built.series.length - 1].d : ''
+  if (shouldSkipIntraday(clk, lastDataDay)) {
+    console.log('[gate] SKIP 盘中未定盘：dataDate=' + lastDataDay + ' 北京现时 ' + clk.hm + ' < ' + CLOSE_HM + '，不写存档')
+    return
+  }
+
+  // 逐日原始值对账：好日照常冻结；盘中半成品 / 量纲断层日解冻重算（容差 2%，只修实质异常）
+  const freshByDate = {}, prevByDate = {}, frozen = {}, repaired = []
+  for (const s of built.series) freshByDate[s.d] = s.raw
+  for (const s of prev.series) prevByDate[s.d] = true
+  if (!backfill) {
+    for (let i = 0; i < prev.series.length; i++) {
+      const s = prev.series[i], fresh = freshByDate[s.d]
+      let bad = !fresh
+      if (fresh) {
+        for (const k of ['bx', 'wz', 'strength', 'volatility']) {
+          const a = prev.raws[i] && prev.raws[i][k], b = fresh[k]
+          if (a == null || b == null) { if (a !== b) { bad = true; break } continue }
+          if (Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-9) > 0.02) { bad = true; break }
+        }
+      }
+      if (bad) repaired.push(s.d)
+      else frozen[s.d] = { v: s.v, raw: prev.raws[i], parts: s.parts, comp: s.comp }
+    }
+    if (repaired.length) console.log('[repair] 原始值对账发现 ' + repaired.length + ' 个异常日，已解冻重算：' +
+      (repaired.length > 10 ? repaired.slice(0, 5).join(',') + ' ... ' + repaired.slice(-5).join(',') : repaired.join(',')))
+  }
   const byDate = {}
   for (const s of built.series) byDate[s.d] = { v: s.v, raw: s.raw, parts: s.parts, comp: s.comp }
   for (const d in frozen) byDate[d] = frozen[d]
@@ -136,12 +176,12 @@ async function main() {
   const keep = dates.length > KEEP ? dates.slice(dates.length - KEEP) : dates
   const series = keep.map(d => Object.assign({ d }, byDate[d]))
   const raws = series.map(s => s.raw)
-  const newCount = backfill ? 0 : series.filter(s => !frozen[s.d]).length
+  const newDayCount = backfill ? 0 : series.filter(s => !prevByDate[s.d]).length
   const last = series[series.length - 1]
 
   if (dry) {
     console.log('== dry 模式，不写文件 ==')
-    console.log('  存档 ' + series.length + ' 天，新增 ' + newCount + ' 天；最新 ' + last.d + ' = ' + last.v.toFixed(2) + '（' + core.zone(last.v).text + '）')
+    console.log('  存档 ' + series.length + ' 天，新增 ' + newDayCount + ' 天，修复 ' + repaired.length + ' 天；最新 ' + last.d + ' = ' + last.v.toFixed(2) + '（' + core.zone(last.v).text + '）')
     return
   }
 
@@ -153,10 +193,10 @@ async function main() {
   }
   fs.writeFileSync(HIST_PATH, JSON.stringify(out), 'utf8')
   console.log('已写 fng-history.json：' + series.length + ' 天，' + keep[0] + ' ~ ' + last.d + '，最新 ' + last.v.toFixed(2) + '（' + core.zone(last.v).text + '）')
-  if (!noPush && newCount > 0) {
+  if (!noPush && newDayCount > 0) {
     try { await maybeAlertExtreme(loadCfg(), series) } catch (e) { console.log('  提醒异常（存档已写入）：' + e.message) }
   }
 }
 
 if (require.main === module) main().catch(e => { console.error('出错: ' + (e && e.message ? e.message : e)); process.exit(1) })
-module.exports = { fetchKline, fetchAll, loadHist, buildFile, extremeMessage, pulseMessage, maybeAlertExtreme, HIST_PATH, KEEP }
+module.exports = { fetchKline, fetchAll, loadHist, buildFile, extremeMessage, pulseMessage, maybeAlertExtreme, HIST_PATH, KEEP, bjClock, CLOSE_HM, shouldSkipIntraday }

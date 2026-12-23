@@ -37,13 +37,18 @@ function secid(sym) {
 }
 
 /* 东财 klines 字段顺序：f51日期,f52开,f53收,f54高,f55低,f56量,f57额
- * → 对齐腾讯 day[] 的 [d,o,c,h,l,v]（前 6 项），后续字段多带无妨（各脚本只取前 6）。 */
+ * → 对齐腾讯 day[] 的 [d,o,c,h,l,v]，成交量统一为「手」。
+ * 指数在不同东财接口下 f56 可能是「股」而非「手」（与腾讯 day[5] 差 100 倍），
+ * 用 f57额/f56量 判定：元/股(<100) ⇒ 原量为股，除以 100（1手=100股）归一到手。 */
 function emRowsToTx(klines) {
   const out = []
   for (const line of (klines || [])) {
     const a = String(line).split(',')
     if (!/^\d{4}-\d{2}-\d{2}/.test(a[0] || '')) continue
-    out.push([a[0], Number(a[1]), Number(a[2]), Number(a[3]), Number(a[4]), Number(a[5])])
+    let v = Number(a[5])
+    const amt = Number(a[6])
+    if (isFinite(v) && isFinite(amt) && v > 0 && amt > 0 && amt / v < 100) v = v / 100
+    out.push([a[0], Number(a[1]), Number(a[2]), Number(a[3]), Number(a[4]), v])
   }
   return out
 }
@@ -92,7 +97,7 @@ async function fetchKlineJson(sym, n) {
   return { data: { [sym]: { day: best.rows } }, _src: best.name, _asof: lastDay(best.rows), _sources: results.map(r => ({ name: r.name, asof: lastDay(r.rows), n: r.rows.length, err: r.err })) }
 }
 
-module.exports = { fetchKlineJson, secid, lastDay, rowsFrom }
+module.exports = { fetchKlineJson, secid, lastDay, rowsFrom, emRowsToTx }
 
 if (require.main === module) {
   const sym = process.argv[2] || 'sh000985'
