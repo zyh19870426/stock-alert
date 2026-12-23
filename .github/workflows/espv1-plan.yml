@@ -34,7 +34,7 @@ on:
   #   GitHub 限制 workflow_run 链最多 3 层，故这里不会无限递归；nt-sync-event 等下游最多回传 1~2 次。
   workflow_run:
     workflows: ["nt-trend-daily", "nt-hourly-sync", "cv4-plan", "sector-fng-daily", "plan-eod",
-                "fng-daily", "flow-daily", "signals-daily", "nt-sync-event", "holding-temp", "tb-daily",
+                "fng-daily", "flow-daily", "signals-daily",
                 "flow-watchdog", "heartbeat", "espv1-signal", "espv1-clear-pending",
                 "margin-risk-daily", "leverage-history-daily", "nt-trbond-daily", "monitor",
                 "style-daily", "rotation-daily", "fund-radar", "stock-monitor"]
