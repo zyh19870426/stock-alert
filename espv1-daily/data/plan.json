@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-22T19:52:57+08:00",
+ "generatedAt": "2026-12-23T14:56:26+08:00",
  "elapsedSec": 823.7,
  "dataDate": "2026-12-22",
  "targetDate": "2026-12-23",
@@ -56,42 +56,7 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "603352",
-   "sym": "sh603352",
-   "name": "至信股份",
-   "amtRatio": 6.9671,
-   "amount": 97905990,
-   "amountYi": 0.98,
-   "lbc": 1,
-   "close": 22.87,
-   "prevClose": 20.79,
-   "limitUp": 22.87,
-   "limitDown": 18.71,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "000985",
-   "sym": "sz000985",
-   "name": "大庆华科",
-   "amtRatio": 6.2456,
-   "amount": 115215292,
-   "amountYi": 1.15,
-   "lbc": 1,
-   "close": 16.47,
-   "prevClose": 14.97,
-   "limitUp": 16.47,
-   "limitDown": 13.47,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [
   {
    "code": "001220",
@@ -291,5 +256,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2026-12-23T14:56:26+08:00",
+  "date": "2026-12-23",
+  "targetDate": "2026-12-23",
+  "clearedCodes": [
+   "603352",
+   "000985"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
