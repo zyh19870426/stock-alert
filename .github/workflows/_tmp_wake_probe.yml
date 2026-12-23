@@ -1,0 +1,23 @@
+name: _tmp-wake-probe
+on:
+  workflow_dispatch:
+    inputs:
+      hop:
+        required: false
+        default: '1'
+permissions:
+  actions: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe self dispatch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          HOP=${{ github.event.inputs.hop }}
+          echo "PROBE hop=$HOP actor=${{ github.triggering_actor }}"
+          if [ "$HOP" = "1" ]; then
+            gh workflow run _tmp_wake_probe.yml -f hop=2
+            echo "DISPATCHED"
+          fi
