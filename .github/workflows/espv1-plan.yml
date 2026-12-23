@@ -21,23 +21,34 @@ name: espv1-plan
 
 on:
   schedule:
-    # ★2026-12-17 用户定案：18:40 窗口后不停重试直至选出，不再只等 22:20 日终兜底。
-    #   北京 18:10-23:50 每 10 分钟一次（UTC 10:10-15:50）；18:40 前由 gate 拦掉，
-    #   选出成功后 gate 判「已是最新收盘日清单」自动 SKIP，不重复算。
+    # ★2026-12-23 实测：本仓 schedule 落地率仅 2~5 次/天（配置为 ~60 次/天），
+    #   GitHub 官方文档明确 high load 时 schedule 会延迟甚至直接丢弃排队作业。
+    #   因此定时只作「启动一次」的入口，不再作为唯一依赖；真正保障见末尾「云端自唤醒」步骤。
+    #   多写几条非整点 cron 增加独立机会（GitHub 建议避开整点）。
     - cron: '*/10 10-15 * * 1-5'
-    - cron: '17 * * * *'      # 每小时第 17 分（覆盖盘前补跑/兜底），是否真跑由 gate 决定
-  # ★2026-12-21 用户定案：看门狗放云端（不依赖本机），也不能只靠单一 schedule。
-  #   本仓 schedule 会被整段吞掉（12-21 实测 18:00-20:02 espv1-plan 0 次触发，而 nt-trend-daily 19:21 正常）；
-  #   改为“蹭”其他稳定 workflow 的 completed 事件（workflow_run，不受 schedule 节流）叫醒本 workflow：
-  #     未到 18:40 或今日已是最新收盘日 -> gate 秒 SKIP；18:40 后仍未出 -> 真跑复算；失败后下一个事件继续叫醒。
-  #   不要监听 tb-daily：它自身监听 espv1-plan 完成，会成环。
+    - cron: '17 * * * *'
+    - cron: '23,47 10-15 * * 1-5'
+    - cron: '11,37 10-15 * * 1-5'
+  # ★2026-12-23：workflow_run 事件驱动不受 schedule 节流，扩大监听面保证 18:40 后总有事件能启动本 workflow；
+  #   一旦启动，末尾「云端自唤醒」用 workflow_dispatch 接管轮询，直到清单生成或窗口结束。
+  #   GitHub 限制 workflow_run 链最多 3 层，故这里不会无限递归；nt-sync-event 等下游最多回传 1~2 次。
   workflow_run:
-    workflows: ["nt-trend-daily", "nt-hourly-sync", "cv4-plan", "sector-fng-daily", "plan-eod", "fng-daily", "flow-daily", "signals-daily"]
+    workflows: ["nt-trend-daily", "nt-hourly-sync", "cv4-plan", "sector-fng-daily", "plan-eod",
+                "fng-daily", "flow-daily", "signals-daily", "nt-sync-event", "holding-temp", "tb-daily",
+                "flow-watchdog", "heartbeat", "espv1-signal", "espv1-clear-pending",
+                "margin-risk-daily", "leverage-history-daily", "nt-trbond-daily", "monitor",
+                "style-daily", "rotation-daily", "fund-radar", "stock-monitor"]
     types: [completed]
-  workflow_dispatch:          # 手动触发 = 强制复算
+  workflow_dispatch:          # 手动触发默认强制复算；自唤醒传 force=false 只走正常闸门
+    inputs:
+      force:
+        description: 'true=强制复算（手动默认）；false=仅按闸门判定（云端自唤醒用）'
+        required: false
+        default: 'true'
 
 permissions:
   contents: write
+  actions: write              # 云端自唤醒用 GITHUB_TOKEN 调 workflow_dispatch（官方文档显式豁免）
 
 concurrency:
   group: espv1-plan
@@ -60,7 +71,7 @@ jobs:
       - name: 闸门：这一小时要不要真跑
         id: gate
         run: |
-          python plan_gate.py --kind espv1 ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+          python plan_gate.py --kind espv1 ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.force != 'false') && '--force' || '' }}
 
       - name: 生成当日操作清单
         if: steps.gate.outputs.run == 'true'
@@ -120,3 +131,30 @@ jobs:
           git commit -m "chore: espv1 plan run log (failed) [skip ci]"
           git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
           git push || true
+
+      # ★2026-12-23 云端自唤醒：不依赖 GitHub schedule、不依赖本机、不存 token。
+      #   GitHub 文档：GITHUB_TOKEN 触发的普通事件不产生新 run，但 workflow_dispatch 是显式豁免；
+      #   且 workflow_run 链式触发最多 3 层，无法做无限事件链 —— 用 workflow_dispatch 自唤醒补上这一环。
+      #   条件：工作日北京 18:40~23:55 且闸门判定「仍需复算」才发下一次；
+      #   清单已生成（SKIP）或窗口结束立即停止，150s 节流，不会无限空跑。
+      - name: 云端自唤醒（事件驱动，不依赖 schedule）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DECIDE=$(python plan_gate.py --kind espv1 --decide)
+          echo "[watchdog] gate=$DECIDE"
+          HHMM=$(date '+%H%M')
+          DOW=$(date '+%u')
+          if [ "$DOW" -gt 5 ] || [ "$HHMM" -lt "1840" ] || [ "$HHMM" -gt "2355" ]; then
+            echo "[watchdog] 窗口外（$(date '+%F %T') 周$DOW），停止自唤醒"
+            exit 0
+          fi
+          if [ "$DECIDE" != "RUN" ]; then
+            echo "[watchdog] 清单已就绪或无需复算，停止自唤醒"
+            exit 0
+          fi
+          sleep 150
+          gh workflow run espv1-plan.yml --ref "${GITHUB_REF_NAME}" -f force=false \
+            || echo "::warning::云端自唤醒 dispatch 失败，等待下一次外部事件"
+          echo "[watchdog] 已发起下一次自唤醒（force=false）"
