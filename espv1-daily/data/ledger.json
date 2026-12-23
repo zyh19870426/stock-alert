@@ -1,31 +1,29 @@
 {
  "schema": 1,
- "asOf": "2026-12-22",
- "positions": [
+ "asOf": "2026-12-23",
+ "positions": [],
+ "pending": [
   {
-   "code": "001325",
-   "name": "元创股份",
-   "buyDate": "2026-12-22",
-   "buyPrice": 36.86,
-   "cost": 36.86,
-   "shares": 11600,
-   "highWater": 39.45,
-   "signalDate": "2026-12-21",
-   "auto": true
+   "code": "001296",
+   "name": "长江材料",
+   "signalDate": "2026-12-23",
+   "buyDate": "2026-12-24",
+   "limitUp": 19.01,
+   "prevClose": 17.28,
+   "amtRatio": 5.0661,
+   "amount": 156961274
   },
   {
-   "code": "001220",
-   "name": "世盟股份",
-   "buyDate": "2026-12-22",
-   "buyPrice": 29.97,
-   "cost": 29.97,
-   "shares": 14300,
-   "highWater": 31.1,
-   "signalDate": "2026-12-21",
-   "auto": true
+   "code": "003012",
+   "name": "东鹏控股",
+   "signalDate": "2026-12-23",
+   "buyDate": "2026-12-24",
+   "limitUp": 4.71,
+   "prevClose": 4.28,
+   "amtRatio": 3.7619,
+   "amount": 181014306
   }
  ],
- "pending": [],
  "closed": [
   {
    "code": "600983",
@@ -151,6 +149,34 @@
    "heldDays": 1,
    "shares": 64500,
    "pnlAmt": 25800.0,
+   "auto": true
+  },
+  {
+   "code": "001325",
+   "name": "元创股份",
+   "buyDate": "2026-12-22",
+   "sellDate": "2026-12-23",
+   "buyPrice": 36.86,
+   "sellPrice": 40.73,
+   "reason": "断板",
+   "pnlPct": 10.5,
+   "heldDays": 1,
+   "shares": 11600,
+   "pnlAmt": 44892.0,
+   "auto": true
+  },
+  {
+   "code": "001220",
+   "name": "世盟股份",
+   "buyDate": "2026-12-22",
+   "sellDate": "2026-12-23",
+   "buyPrice": 29.97,
+   "sellPrice": 29.55,
+   "reason": "断板",
+   "pnlPct": -1.4,
+   "heldDays": 1,
+   "shares": 14300,
+   "pnlAmt": -6006.0,
    "auto": true
   }
  ]

@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-23T14:56:26+08:00",
- "elapsedSec": 823.7,
- "dataDate": "2026-12-22",
- "targetDate": "2026-12-23",
- "today": "2026-12-22",
+ "generatedAt": "2026-12-23T19:27:00+08:00",
+ "elapsedSec": 854.3,
+ "dataDate": "2026-12-23",
+ "targetDate": "2026-12-24",
+ "today": "2026-12-23",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,17 +14,17 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-22 19:52:56",
+  "bjNow": "2026-12-23 19:26:59",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4605,
+  "fresh": 4606,
   "fromCache": 0,
   "failed": 0,
-  "poolTotal": 4605,
+  "poolTotal": 4606,
   "failRate": 0.0,
   "level": "ok"
  },
@@ -40,70 +40,83 @@
   "minAmount": 50000000
  },
  "gate": {
-  "date": "2026-12-22",
+  "date": "2026-12-23",
   "paused": false,
-  "zbMa": 0.425605192134524,
-  "premLag": -0.017830213251117253,
+  "zbMa": 0.4382505955116348,
+  "premLag": -0.019937036307510696,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
-  "consecNow": 0,
+  "consecNow": 1,
   "needConsec": 5,
-  "zbRateToday": 0.46835443037974683,
-  "boardCount": 44,
-  "regToday": 0.14444444444444443,
+  "zbRateToday": 0.49230769230769234,
+  "boardCount": 35,
+  "regToday": 0.13636363636363635,
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [],
- "positions": [
+ "candidates": [
   {
-   "code": "001220",
-   "sym": "sz001220",
-   "name": "世盟股份",
-   "shares": 14300,
-   "cost": 29.97,
-   "costC": 2997,
-   "highWater": 31.1,
-   "highWaterC": 3110,
-   "entryDate": "2026-12-22",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 23.98,
-   "stopC": 2398,
-   "trail": 24.88,
-   "trailC": 2488,
+   "code": "001296",
+   "sym": "sz001296",
+   "name": "长江材料",
+   "amtRatio": 5.0661,
+   "amount": 156961274,
+   "amountYi": 1.57,
+   "lbc": 1,
+   "close": 19.01,
+   "prevClose": 17.28,
+   "limitUp": 19.01,
+   "limitDown": 15.55,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   },
   {
-   "code": "001325",
-   "sym": "sz001325",
-   "name": "元创股份",
-   "shares": 11600,
-   "cost": 36.86,
-   "costC": 3686,
-   "highWater": 39.45,
-   "highWaterC": 3945,
-   "entryDate": "2026-12-22",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 29.49,
-   "stopC": 2949,
-   "trail": 31.56,
-   "trailC": 3156,
+   "code": "003012",
+   "sym": "sz003012",
+   "name": "东鹏控股",
+   "amtRatio": 3.7619,
+   "amount": 181014306,
+   "amountYi": 1.81,
+   "lbc": 1,
+   "close": 4.71,
+   "prevClose": 4.28,
+   "limitUp": 4.71,
+   "limitDown": 3.85,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   }
  ],
+ "positions": [],
  "ledger": {
-  "asOf": "2026-12-22",
-  "pending": [],
+  "asOf": "2026-12-23",
+  "pending": [
+   {
+    "code": "001296",
+    "name": "长江材料",
+    "signalDate": "2026-12-23",
+    "buyDate": "2026-12-24",
+    "limitUp": 19.01,
+    "prevClose": 17.28,
+    "amtRatio": 5.0661,
+    "amount": 156961274
+   },
+   {
+    "code": "003012",
+    "name": "东鹏控股",
+    "signalDate": "2026-12-23",
+    "buyDate": "2026-12-24",
+    "limitUp": 4.71,
+    "prevClose": 4.28,
+    "amtRatio": 3.7619,
+    "amount": 181014306
+   }
+  ],
   "closed": [
    {
     "code": "600983",
@@ -230,12 +243,39 @@
     "shares": 64500,
     "pnlAmt": 25800.0,
     "auto": true
+   },
+   {
+    "code": "001325",
+    "name": "元创股份",
+    "buyDate": "2026-12-22",
+    "sellDate": "2026-12-23",
+    "buyPrice": 36.86,
+    "sellPrice": 40.73,
+    "reason": "断板",
+    "pnlPct": 10.5,
+    "heldDays": 1,
+    "shares": 11600,
+    "pnlAmt": 44892.0,
+    "auto": true
+   },
+   {
+    "code": "001220",
+    "name": "世盟股份",
+    "buyDate": "2026-12-22",
+    "sellDate": "2026-12-23",
+    "buyPrice": 29.97,
+    "sellPrice": 29.55,
+    "reason": "断板",
+    "pnlPct": -1.4,
+    "heldDays": 1,
+    "shares": 14300,
+    "pnlAmt": -6006.0,
+    "auto": true
    }
   ],
   "events": [
-   "买入 001325 元创股份：2026-12-22 开盘 36.86 × 11600股",
-   "买入 001220 世盟股份：2026-12-22 开盘 29.97 × 14300股",
-   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
+   "卖出 001325 元创股份：2026-12-23 40.73（断板，+10.50%，持有1日）",
+   "卖出 001220 世盟股份：2026-12-23 29.55（断板，-1.40%，持有1日）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "budget": 430000.0
@@ -248,6 +288,7 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
+  "闸门已连续命中 1 个交易日（需 5 日才停手）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
@@ -256,15 +297,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2026-12-23T14:56:26+08:00",
-  "date": "2026-12-23",
-  "targetDate": "2026-12-23",
-  "clearedCodes": [
-   "603352",
-   "000985"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
