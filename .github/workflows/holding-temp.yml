@@ -11,7 +11,9 @@ name: holding-temp
 # 算不出任何一只核心持仓、或缺数据包时退出非 0 不写文件，下一轮自动重试。
 #
 # 数据来源：仓库 holdtemp/data 内数据包（历史底座/成交额矩阵精简列/增量种子到 2026-12-21）
-#          + 腾讯前复权日线补种子之后的新交易日（web.ifzq.gtimg.cn / proxy.finance.qq.com）。
+#          + 腾讯前复权日线补种子之后的新交易日（web.ifzq.gtimg.cn / proxy.finance.qq.com）；
+#          GitHub runner 出口被腾讯拒（HTTP 501）时自动切 BaoStock 前复权日线（adjustflag=2，
+#          口径逐位对拍一致且带真实成交额），不依赖本地电脑。
 # 持仓清单取仓库根 config.json -> holdings[]（控制台「我的持仓」同步过来的）；行业成分取 board-members.json。
 
 on:
@@ -54,6 +56,10 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         with:
           python-version: '3.11'
+
+      - name: Install baostock（腾讯 501 兜底）
+        if: steps.gate.outputs.run == 'true'
+        run: pip install --quiet baostock
 
       - name: 云端计算（持仓股温度 -> holding-temp.json）
         if: steps.gate.outputs.run == 'true'

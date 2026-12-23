@@ -5,8 +5,9 @@
   - 历史底座：holdtemp/data/store_slim.json.gz（原 _qmt_store_2015.json 中当前持仓+行业抽样涉及的 307 只）
   - 真实成交额：holdtemp/data/amount_slim.json.gz（原 amount 矩阵的对应列，避免前复权价×量在除权日的阶跃）
   - 增量种子：holdtemp/data/cache_seed.json.gz（已到 2026-12-21 的增量日线，含 baostock 真实成交额）
-  - 增量行情：腾讯前复权日线（web.ifzq.gtimg.cn）补齐种子之后的新交易日；腾讯不返回成交额，
-    新日期自动回退「收盘价×量」代理（与本地版兜底逻辑一致）
+  - 增量行情：腾讯前复权日线（web.ifzq.gtimg.cn）优先；腾讯在 GitHub runner 出口被拒（501）
+    时自动切 BaoStock 前复权日线（adjustflag=2，与腾讯 qfq / 底座口径逐位对拍一致，且带真实成交额）。
+    两者均不可用时才回退「收盘价×量」代理（与本地版兜底逻辑一致）
   - 持仓清单：仓库根 config.json -> holdings[]
   - 行业成分：仓库根 board-members.json
 
@@ -65,8 +66,61 @@ def next_day(dstr):
     return (datetime.strptime(dstr, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
 
 
+_BS_LOGIN = None
+_BS_FALLBACK_NOTIFIED = False
+
+
+def fetch_bs(code, start_date, end_date):
+    """BaoStock 前复权日线（adjustflag=2，与腾讯 qfq 逐位对拍一致；vol=手，amount=元）。
+
+    GitHub runner 出口对腾讯返回 HTTP 501 时作兜底；单次查询不限 640 根，
+    且自带真实成交额（比腾讯的 0 代理更准确）。
+    """
+    global _BS_LOGIN
+    import baostock as bs
+
+    def _login():
+        global _BS_LOGIN
+        lg = bs.login()
+        if lg.error_code != "0":
+            raise RuntimeError("BaoStock登录失败：%s" % lg.error_msg)
+        _BS_LOGIN = True
+
+    if _BS_LOGIN is None:
+        _login()
+    rs = None
+    for attempt in range(2):
+        rs = bs.query_history_k_data_plus(
+            bs_code(code), "date,open,high,low,close,volume,amount",
+            start_date=start_date, end_date=end_date, frequency="d", adjustflag="2")
+        if rs.error_code == "0":
+            break
+        # 长批量查询中 BaoStock 服务端可能踢掉登录态，重登后再试一次
+        if attempt == 0 and ("未登录" in rs.error_msg or "login" in rs.error_msg.lower()):
+            _BS_LOGIN = None
+            _login()
+            continue
+        raise RuntimeError("BaoStock取数失败 %s: %s" % (code, rs.error_msg))
+    ds, oo, cc, hh, ll, vv, aa = [], [], [], [], [], [], []
+    while rs.next():
+        row = rs.get_row_data()
+        try:
+            d_, o_, h_, l_, c_, vol_, amt_ = (row[0], float(row[1]), float(row[2]),
+                                              float(row[3]), float(row[4]), float(row[5]), float(row[6]))
+        except Exception:  # noqa: BLE001
+            continue
+        if c_ <= 0 or vol_ <= 0 or d_ < start_date or d_ > end_date:
+            continue
+        ds.append(d_); oo.append(o_); cc.append(c_); hh.append(h_)
+        ll.append(l_); vv.append(vol_ / 100.0); aa.append(amt_)
+    if not ds:
+        return None
+    return {"code": code, "date": ds, "open": oo, "close": cc, "high": hh,
+            "low": ll, "vol": vv, "amount": aa, "src": "bs"}
+
+
 def fetch_tx(code, start_date, end_date):
-    """腾讯前复权日线（qfq，与 baostock adjustflag=2 同口径；量单位=手）。"""
+    """前复权日线：腾讯 qfq 优先，失败自动切 BaoStock adjustflag=2（量单位=手）。"""
     sym = bs_code(code).replace(".", "")
     last_err = None
     import time as _t
@@ -96,10 +150,22 @@ def fetch_tx(code, start_date, end_date):
                 ll.append(l_); vv.append(v_); aa.append(0.0)
             if ds:
                 return {"code": code, "date": ds, "open": oo, "close": cc, "high": hh,
-                        "low": ll, "vol": vv, "amount": aa}
+                        "low": ll, "vol": vv, "amount": aa, "src": "tx"}
             break
+    global _BS_FALLBACK_NOTIFIED
+    if last_err and not _BS_FALLBACK_NOTIFIED:
+        print("  腾讯日线失败（%s），切换 BaoStock 兜底" % last_err, flush=True)
+        _BS_FALLBACK_NOTIFIED = True
+    bs_err = None
+    try:
+        bs_data = fetch_bs(code, start_date, end_date)
+    except Exception as e:  # noqa: BLE001
+        bs_err = e
+        bs_data = None
+    if bs_data:
+        return bs_data
     if last_err:
-        raise RuntimeError("腾讯日线取数失败 %s: %s" % (code, last_err))
+        raise RuntimeError("腾讯日线取数失败 %s: %s；BaoStock兜底亦失败: %s" % (code, last_err, bs_err))
     return None
 
 
@@ -115,6 +181,9 @@ def fetch_full_tx(code, end_date, floor="2014-01-01"):
         new = fetch_tx(code, floor, end)
         if not new:
             break
+        if new.get("src") == "bs":
+            # BaoStock 单次不限 640 根，已一次取全，无需翻页
+            return new
         added = 0
         for i, d in enumerate(new["date"]):
             if d in got:
