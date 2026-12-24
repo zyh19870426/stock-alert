@@ -3,10 +3,10 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-23T23:20:46+08:00",
+ "generatedAt": "2026-12-24T15:25:09+08:00",
  "dataDate": "2026-12-23",
  "targetDate": "2026-12-24",
- "elapsedSec": 683.9,
+ "elapsedSec": 777.8,
  "gate": {
   "open": false,
   "benchPrevClose": 3956.55,
