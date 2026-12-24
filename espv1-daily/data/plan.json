@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-23T19:27:00+08:00",
+ "generatedAt": "2026-12-24T15:08:46+08:00",
  "elapsedSec": 854.3,
  "dataDate": "2026-12-23",
  "targetDate": "2026-12-24",
@@ -56,42 +56,7 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "001296",
-   "sym": "sz001296",
-   "name": "长江材料",
-   "amtRatio": 5.0661,
-   "amount": 156961274,
-   "amountYi": 1.57,
-   "lbc": 1,
-   "close": 19.01,
-   "prevClose": 17.28,
-   "limitUp": 19.01,
-   "limitDown": 15.55,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "003012",
-   "sym": "sz003012",
-   "name": "东鹏控股",
-   "amtRatio": 3.7619,
-   "amount": 181014306,
-   "amountYi": 1.81,
-   "lbc": 1,
-   "close": 4.71,
-   "prevClose": 4.28,
-   "limitUp": 4.71,
-   "limitDown": 3.85,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [],
  "ledger": {
   "asOf": "2026-12-23",
@@ -297,5 +262,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2026-12-24T15:08:46+08:00",
+  "date": "2026-12-24",
+  "targetDate": "2026-12-24",
+  "clearedCodes": [
+   "001296",
+   "003012"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
