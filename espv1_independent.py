@@ -88,6 +88,11 @@ P = {
 
 LOG = []
 
+# ★2026-12-24 用户定案：动态复利（与 QMT 实盘 allocMode=dynamic / _slot_budgets 同源）
+#   初始本金 86 万（原每只固定 43 万 × 2 个名额）。之后每笔买入预算 = 可用资金 ÷ 待买只数，
+#   利润滚入下一笔；只有「容量限额 = 选股日成交额 × capPct」才截断，否则全额买入。
+INIT_CASH = float(os.environ.get("ESP_INIT_CASH") or 860000)
+
 # 数据健康计数：新鲜拉取 / 退回旧缓存 / 完全失败
 STATS = {"fresh": 0, "cache": 0, "fail": 0}
 
@@ -699,10 +704,33 @@ def date_idx(dates, d):
     return best
 
 
-def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
+def _ledger_pnl_c(led):
+    """账本已实现盈亏（分）：股数×价差优先；旧记录无股数退回 pnlAmt。"""
+    tot = 0
+    for c in led.get("closed") or []:
+        sh = int(c.get("shares") or 0)
+        bp = float(c.get("buyPrice") or 0)
+        sp = float(c.get("sellPrice") or 0)
+        if sh > 0 and bp > 0 and sp > 0:
+            tot += jsround((sp - bp) * sh * 100)
+        elif c.get("pnlAmt") is not None:
+            tot += jsround(float(c["pnlAmt"]) * 100)
+    return tot
+
+
+def _ledger_avail_c(led, init_cash):
+    """账本可用现金（分）= 初始本金 + 已实现 − 当前持仓占用成本。"""
+    init_c = jsround(float(init_cash) * 100)
+    held_c = sum(jsround(float(p.get("cost") or 0) * int(p.get("shares") or 0) * 100)
+                 for p in (led.get("positions") or []))
+    return init_c + _ledger_pnl_c(led) - held_c
+
+
+def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, init_cash):
     """把账本推进到数据日 today_str。
     1) pending 里 buyDate<=today 的按买入日开盘价买入；2) 持仓按当日收盘判定；
     3) 卖出移入 closed；4) 本次候选写入 pending（buyDate=target）。
+    买入预算：动态复利=可用资金(初始本金+已实现−持仓成本)÷待买只数，容量限额仅截断上限。
     return (positions_out, events)
     """
     events = []
@@ -712,6 +740,28 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
     still_pending = []
     held_codes = {p["code"] for p in led["positions"]}
     closed_buys = {(c["code"], c["buyDate"]) for c in led["closed"]}
+
+    # ★2026-12-24 动态复利分配（与 QMT s3_auction_entry/_slot_budgets 同源）：
+    #   n = min(空闲名额, 今日待买只数)；可用现金按 n 等分（向下取整到分），逐只递减排。
+    #   遇一字板/无开盘价弃买时，只保留该只已分配额，不重新分配给其它票（与 QMT 一致）。
+    due = [b for b in led["pending"]
+           if (b.get("buyDate") or "") and (b.get("buyDate") or "") <= buy_date
+           and b["code"] not in held_codes
+           and (b["code"], b.get("buyDate") or "") not in closed_buys]
+    free_slots = max(0, int(P["slots"]) - len(led["positions"]))
+    n_alloc = min(free_slots, len(due))
+    alloc_c = {}
+    if n_alloc > 0:
+        left_c = _ledger_avail_c(led, init_cash)
+        for i, b in enumerate(due[:n_alloc]):
+            b_c = int(left_c // (n_alloc - i))
+            alloc_c[id(b)] = b_c
+            left_c -= b_c
+        log("     [分配] 动态复利：可用 %.2f 元 ÷ 待买 %d 只（空闲名额 %d）=> %s"
+            % (_ledger_avail_c(led, init_cash) / 100.0, n_alloc, free_slots,
+               " / ".join("%s %.2f元" % (b["code"], alloc_c[id(b)] / 100.0)
+                          for b in due[:n_alloc])))
+
     for b in led["pending"]:
         bd = b.get("buyDate") or ""
         already = (b["code"] in held_codes) or ((b["code"], bd) in closed_buys)
@@ -744,15 +794,27 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
             seg = [s["h"][k] for k in range(ti, min(N, len(s["h"]))) if s["has"][k] and s["h"][k] > 0]
             if seg:
                 hi = max(seg)
+        if id(b) not in alloc_c:
+            events.append("%s 名额已满（%d/%d），不买入" % (b["code"], len(led["positions"]),
+                                                       int(P["slots"])))
+            continue
+        budget_c = alloc_c[id(b)]
         # ★2026-12-12：容量约束，与 QMT ESP.py _cap_by_pick_amount 同源。
         #   单笔买入金额 ≤ 选股日成交额 × capPct；缺 amount（旧清单）fail-open。
-        #   不加这条，页面账本按全额预算买入、QMT 实盘按容量截断 => 股数/收益两边对不上。
-        eff_budget = budget
+        eff_c = budget_c
+        cap_hit = False
         _cap_pct = P.get("capPct") or 0
         _pick_amt = b.get("amount") or 0
         if _cap_pct > 0 and _pick_amt > 0:
-            eff_budget = min(budget, float(_pick_amt) * _cap_pct)
-        shares = int(eff_budget // cost // 100 * 100) if cost > 0 else 0
+            cap_c = int(math.floor(float(_pick_amt) * _cap_pct * 100))
+            if cap_c < eff_c:
+                eff_c = max(cap_c, 0)
+                cap_hit = True
+        shares = int(eff_c // (op * 100)) * 100 if op > 0 else 0
+        if shares < 100:
+            events.append("弃买 %s %s：预算 %.2f 元买不起 100 股（%.2f/股）"
+                          % (b["code"], b.get("name") or "", eff_c / 100.0, cost))
+            continue
         led["positions"].append({
             "code": b["code"], "name": b.get("name") or "",
             "buyDate": bd, "buyPrice": round(cost, 2), "cost": round(cost, 2),
@@ -760,8 +822,10 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, budget):
             "signalDate": b.get("signalDate") or "", "auto": True,
         })
         held_codes.add(b["code"])
-        events.append("买入 %s %s：%s 开盘 %.2f × %d股" %
-                      (b["code"], b.get("name") or "", bd, cost, shares))
+        events.append("买入 %s %s：%s 开盘 %.2f × %d股（预算 %.2f%s，占 %.2f%%）" %
+                      (b["code"], b.get("name") or "", bd, cost, shares,
+                       eff_c / 100.0, "·容量限额截断" if cap_hit else "",
+                       eff_c / 100.0 / max(budget_c / 100.0, 0.01) * 100))
     led["pending"] = still_pending
 
     # ---- 2) 持仓判定：以数据日 today_str 收盘价对齐 QMT 卖出顺序 ----
@@ -1211,12 +1275,13 @@ def main():
         cand_out = []
 
     # ★ 账本滚动：持仓全部来自「待买成功买入」推演，不再读真实 positions.json
-    budget = float(os.environ.get("ESP_BUY_BUDGET") or 430000)
+    #   2026-12-24 成交预算改动态复利（初始本金 86 万，利润滚入下一笔）
+    init_cash = INIT_CASH
     led = load_ledger()
     today_str = dates[-1]
     target_str = target.isoformat()
     positions, led_events = roll_ledger(led, cand_out, dates, stocks, N,
-                                        today_str, target_str, budget)
+                                        today_str, target_str, init_cash)
     save_ledger(led)
     for ev in led_events:
         log("     [账本] " + ev)
@@ -1304,6 +1369,7 @@ def main():
             "slots": P["slots"], "maxGem": P["maxGem"],
             "minAmtRatio": P["minAmtRatio"], "maxAmtRatio": P["maxAmtRatio"],
             "minAmount": P["minAmount"],
+            "capPct": P.get("capPct"), "allocMode": "dynamic",
         },
         "gate": {
             "date": gate["date"],
@@ -1329,7 +1395,10 @@ def main():
             "closed": (led.get("closed") or [])[-20:],
             "events": led_events,
             "buyBasis": "买入日开盘价（假设待买全部成功买入）",
-            "budget": budget,
+            "allocMode": "dynamic-compound",
+            "initCash": round(init_cash, 2),
+            "availCash": round(_ledger_avail_c(led, init_cash) / 100.0, 2),
+            "budget": "可用资金 ÷ 待买只数（动态复利；容量限额除外全额买入）",
         },
         "qmtCompare": qc,
         "notes": notes,
