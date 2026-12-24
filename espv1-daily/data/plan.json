@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-24T15:08:46+08:00",
- "elapsedSec": 854.3,
- "dataDate": "2026-12-23",
- "targetDate": "2026-12-24",
- "today": "2026-12-23",
+ "generatedAt": "2026-12-24T19:47:24+08:00",
+ "elapsedSec": 914.8,
+ "dataDate": "2026-12-24",
+ "targetDate": "2026-12-25",
+ "today": "2026-12-24",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-23 19:26:59",
+  "bjNow": "2026-12-24 19:47:23",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
@@ -37,51 +37,75 @@
   "maxGem": 1,
   "minAmtRatio": 1.5,
   "maxAmtRatio": 10.0,
-  "minAmount": 50000000
+  "minAmount": 50000000,
+  "capPct": 0.01,
+  "allocMode": "dynamic"
  },
  "gate": {
-  "date": "2026-12-23",
-  "paused": false,
-  "zbMa": 0.4382505955116348,
-  "premLag": -0.019937036307510696,
+  "date": "2026-12-24",
+  "paused": true,
+  "zbMa": 0.43680132014931594,
+  "premLag": -0.01522917952837835,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
-  "consecNow": 1,
+  "consecNow": 2,
   "needConsec": 5,
-  "zbRateToday": 0.49230769230769234,
-  "boardCount": 35,
-  "regToday": 0.13636363636363635,
+  "zbRateToday": 0.3333333333333333,
+  "boardCount": 66,
+  "regToday": 0.2571428571428571,
   "regThr": 0.25,
-  "regHit": false
+  "regHit": true
  },
  "candidates": [],
- "positions": [],
+ "positions": [
+  {
+   "code": "001296",
+   "sym": "sz001296",
+   "name": "长江材料",
+   "shares": 27100,
+   "cost": 18.4,
+   "costC": 1840,
+   "highWater": 20.6,
+   "highWaterC": 2060,
+   "entryDate": "2026-12-24",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 14.72,
+   "stopC": 1472,
+   "trail": 16.48,
+   "trailC": 1648,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  },
+  {
+   "code": "003012",
+   "sym": "sz003012",
+   "name": "东鹏控股",
+   "shares": 104800,
+   "cost": 4.77,
+   "costC": 477,
+   "highWater": 4.81,
+   "highWaterC": 481,
+   "entryDate": "2026-12-24",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 3.82,
+   "stopC": 382,
+   "trail": 3.85,
+   "trailC": 385,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  }
+ ],
  "ledger": {
-  "asOf": "2026-12-23",
-  "pending": [
-   {
-    "code": "001296",
-    "name": "长江材料",
-    "signalDate": "2026-12-23",
-    "buyDate": "2026-12-24",
-    "limitUp": 19.01,
-    "prevClose": 17.28,
-    "amtRatio": 5.0661,
-    "amount": 156961274
-   },
-   {
-    "code": "003012",
-    "name": "东鹏控股",
-    "signalDate": "2026-12-23",
-    "buyDate": "2026-12-24",
-    "limitUp": 4.71,
-    "prevClose": 4.28,
-    "amtRatio": 3.7619,
-    "amount": 181014306
-   }
-  ],
+  "asOf": "2026-12-24",
+  "pending": [],
   "closed": [
    {
     "code": "600983",
@@ -239,11 +263,14 @@
    }
   ],
   "events": [
-   "卖出 001325 元创股份：2026-12-23 40.73（断板，+10.50%，持有1日）",
-   "卖出 001220 世盟股份：2026-12-23 29.55（断板，-1.40%，持有1日）"
+   "买入 001296 长江材料：2026-12-24 开盘 18.40 × 27100股（预算 499908.00，占 100.00%）",
+   "买入 003012 东鹏控股：2026-12-24 开盘 4.77 × 104800股（预算 499908.00，占 100.00%）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
-  "budget": 430000.0
+  "allocMode": "dynamic-compound",
+  "initCash": 860000.0,
+  "availCash": 1280.0,
+  "budget": "可用资金 ÷ 待买只数（动态复利；容量限额除外全额买入）"
  },
  "qmtCompare": {
   "available": false,
@@ -253,7 +280,7 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "闸门已连续命中 1 个交易日（需 5 日才停手）",
+  "闸门已连续命中 2 个交易日（需 5 日才停手）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
@@ -262,15 +289,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2026-12-24T15:08:46+08:00",
-  "date": "2026-12-24",
-  "targetDate": "2026-12-24",
-  "clearedCodes": [
-   "001296",
-   "003012"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }

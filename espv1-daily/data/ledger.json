@@ -1,29 +1,31 @@
 {
  "schema": 1,
- "asOf": "2026-12-23",
- "positions": [],
- "pending": [
+ "asOf": "2026-12-24",
+ "positions": [
   {
    "code": "001296",
    "name": "长江材料",
-   "signalDate": "2026-12-23",
    "buyDate": "2026-12-24",
-   "limitUp": 19.01,
-   "prevClose": 17.28,
-   "amtRatio": 5.0661,
-   "amount": 156961274
+   "buyPrice": 18.4,
+   "cost": 18.4,
+   "shares": 27100,
+   "highWater": 20.6,
+   "signalDate": "2026-12-23",
+   "auto": true
   },
   {
    "code": "003012",
    "name": "东鹏控股",
-   "signalDate": "2026-12-23",
    "buyDate": "2026-12-24",
-   "limitUp": 4.71,
-   "prevClose": 4.28,
-   "amtRatio": 3.7619,
-   "amount": 181014306
+   "buyPrice": 4.77,
+   "cost": 4.77,
+   "shares": 104800,
+   "highWater": 4.81,
+   "signalDate": "2026-12-23",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",
