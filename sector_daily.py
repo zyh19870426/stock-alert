@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """板块温度·云端日更（GitHub Actions 专用，不依赖本地电脑）。
 
-链路：BaoStock 公开 ETF 前复权日线 → sector_core v05 四因子+混合分位 → sector-fng-data.json
-      → 提交到 zyh19870426/stock-alert → 页面运行时三源取最新。
+链路：BaoStock 公开 ETF 前复权日线 → sector_core v06 两因子+横截面校准 → sector-fng-data.json
+      → 提交到 zyh19870426/stock-alert → 页面运行时多源取最新。
 
 ★ 2026-12-23：v05 影子口径经 8 天并行验证与横截面 IC 检验后扶正为主版本；
-  v04 退为同色虚线对照（item["v04"] / meta.legacy），页面列表/排序/主曲线均用 v05。
-★ 算法全在 sector_core.py（calculate_sector_v05），无未来函数：
-  expanding_pct / rolling_pct 只吃截至当天的样本，不补造历史。
+  v04 退为同色虚线对照（item["v04"] / meta.legacy），页面列表/排序/主曲线均用主口径。
+★ 2026-12-25：v06 扶正（两因子：一年位置 60% + 有方向成交热度 40%；每因子 65% 自身
+  历史混合分位 + 35% 当日横截面排名；合成后再做一次自身历史混合分位 + 5日平滑）。
+  背景/自证见 sector_core.py v06 注释与 _tests/tmp_sf_v06_validate.py。
+★ 算法全在 sector_core.py（calculate_sectors_v06），无未来函数：
+  expanding_pct / rolling_pct 只吃截至当天的样本；横截面排名只用当日各板块因子值。
 ★ 数据异常显式报错（红灯），不静默放行。
 
 用法：
@@ -174,23 +177,28 @@ def main():
                 "model": MODEL_REV,
                 "built_at": now.strftime("%Y-%m-%d %H:%M:%S"),
                 "source": "BaoStock公开ETF及沪深300前复权日线",
-                "method": "四项因子（20日风险调整动量/60日相对沪深300残差动量/一年位置/有方向成交热度）"
-                          "各自按 50%扩展历史分位+50%滚动250日分位计分，等权合成后同法再做一次分位得到0-100温度；"
-                          "主展示5日平滑；每天仅使用当天及以前数据",
+                "method": "两因子：一年位置（权重60%）+ 有方向成交热度（权重40%）；每个因子按"
+                          "65%自身历史混合分位（50%扩展历史分位+50%滚动250日分位）+ 35%当日横截面排名计分，"
+                          "加权合成后同法再做一次自身历史混合分位得到0-100温度；主展示5日平滑；"
+                          "每天仅使用当天及以前数据（横截面排名只用当日各板块因子值）",
+                "weights": core.V06_WEIGHTS,
+                "cross_weight": core.V06_CROSS_WEIGHT,
                 "warmup": core.WARMUP,
                 "pct_window": core.SHADOW_PCT_WINDOW,
                 "pct_mix": "50%扩展历史分位 + 50%滚动250日分位",
                 "smooth_window": 5,
                 "legacy_method": "v03 五项因子(含波动反向calm)等权直接作温度、无二次分位，分区失真；"
                                  "v04 改四因子+二次分位，但「涨势」与「相对强弱」秩相关 0.973（20日动量占两票）、"
-                                 "成交热度不分方向（放量下跌仍算热）；v05 修这两处后于 2026-12-23 扶正为主口径，v04 退为对照虚线",
+                                 "成交热度不分方向（放量下跌仍算热）；v05 修这两处后于 2026-12-23 扶正；"
+                                 "v06（2026-12-25）再去掉同源的20日/60日动量，改为一年位置60%+有方向成交热度40%，"
+                                 "并给每个因子加35%当日横截面排名：低位反弹不再被标贪婪、普涨日不再集体贪婪",
                 "split_repair": {
                     "threshold": core.SPLIT_THR,
                     "note": "ETF份额折算(1拆N/N合1)在行情里是价格突变、前复权处理不了，"
                             "按单日|收益|>25%识别后做序列连续化；成交热度改用成交额(不受份额变动影响)",
                     "total": 0,
                 },
-                "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.SHADOW_FACTOR_META],
+                "factors": [{"key": k, "name": n, "desc": d} for k, n, d in core.V06_FACTOR_META],
                 # v04 退为对照虚线（item["v04"]），只作图内对照，不参与列表排序
                 "legacy": {
                     "model": LEGACY_MODEL,
@@ -209,6 +217,7 @@ def main():
         peak_pairs = []
 
         stale = []
+        rows_map = {}
         for name, spec in core.SECTORS.items():
             code, category, etf_name, note = spec
             rows = fetch_etf(name, code, as_of)
@@ -218,9 +227,16 @@ def main():
                 stale.append((name, code, last_date, gap))
                 if gap > 5:
                     raise RuntimeError("行情严重滞后：%s %s 最新 %s，落后 %d 天" % (name, code, last_date, gap))
+            rows_map[name] = rows
 
+        # v06 需要当日横截面排名 ⇒ 先取齐 35 个板块的原始日线，再统一批量计算
+        main_map = core.calculate_sectors_v06(rows_map, hs_dates, hs_map, repair=True)
+
+        for name, spec in core.SECTORS.items():
+            code, category, etf_name, note = spec
+            rows = rows_map[name]
             legacy = core.calculate_sector(rows, hs_dates, hs_map)       # v04 对照
-            main = core.calculate_sector_v05(rows, hs_dates, hs_map)     # v05 主口径
+            main = main_map[name]                                        # v06 主口径
             page_start = (datetime.date.fromisoformat(as_of)
                           - datetime.timedelta(days=PAGE_DAYS)).isoformat()
             idx = [i for i, d in enumerate(main["dates"]) if d >= page_start and main["score"][i] is not None]
@@ -274,7 +290,7 @@ def main():
                 log("%-6s 份额折算修补 %d 处：%s" % (
                     name, len(main["splits"]),
                     " ".join("%s(%.3f)" % (s["date"], s["ratio"]) for s in main["splits"])))
-            log("%-6s %-8s v05平滑%5.1f 原始%5.1f %s  点%d  v04对照平滑%5s 原始%5s" % (
+            log("%-6s %-8s v06平滑%5.1f 原始%5.1f %s  点%d  v04对照平滑%5s 原始%5s" % (
                 name, code, main["smooth5"][-1], main["score"][-1],
                 core.zone(main["smooth5"][-1]), len(idx),
                 ("%.1f" % legacy["smooth5"][-1]) if legacy["smooth5"][-1] is not None else "预热",
@@ -284,7 +300,7 @@ def main():
 
     compact["meta"]["split_repair"]["total"] = total_splits
     compact["meta"]["peak_lead"] = calc_peak_lead(peak_pairs)
-    log("见顶领先性（v05 全历史现场统计）：n=%d 中位领先=%s 日 未见顶占比=%.1f%% 剩余涨幅中位=%.1f%%" % (
+    log("见顶领先性（v06 全历史现场统计）：n=%d 中位领先=%s 日 未见顶占比=%.1f%% 剩余涨幅中位=%.1f%%" % (
         compact["meta"]["peak_lead"]["n"], compact["meta"]["peak_lead"].get("median_days"),
         compact["meta"]["peak_lead"].get("share_not_yet_peaked", 0) * 100,
         compact["meta"]["peak_lead"].get("remain_gain_median", 0)))

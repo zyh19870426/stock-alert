@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
 """板块温度算法核心（云端唯一真源）。
 
-与本地分析版 `2026-12-09-18-38-30/板块恐贪计算.py` 的算法部分逐字一致：
-四项因子（涨势/相对强弱/一年位置/成交热度）各自按「截至当日的扩展历史分位」
-计分，等权合成当日原始温度 0~100；主展示用 5 日算术平均（smooth5）。
+口径版本（MAIN_MODEL 当前 = v06-position-flow-mixed，2026-12-25 起）：
+  v06（主）：一年位置 60% + 有方向成交热度 40%；每因子 65% 自身历史混合分位
+             + 35% 当日横截面排名；合成后再做一次自身历史混合分位；5日平滑。
+  v05（保留对拍）：四因子（20日风险调整动量/60日残差动量/一年位置/有方向成交热度）
+             等权，各因子取其混合分位。
+  v04（页面灰虚线对照）：四项扩展历史分位等权合成 + 合成二次扩展分位。
+详见下方 v06 / v05 / v04 注释块。
 
-★ 无未来函数：expanding_pct 每天只看截至当天的样本；position 只看 250 日窗口。
+★ 无未来函数：expanding_pct 每天只看截至当天的样本；position 只看 250 日窗口；
+  v06 横截面排名只用当日各板块的因子值。
 ★ 不补造历史：warmup=250，预热不足一律 None。
 
 ★ 2026-12-10 修正两处已知污染（实测数据见 _tests/tmp_sector_fixcmp.py）：
@@ -95,9 +100,47 @@ FACTOR_META = [
 #      放量上涨→接近 +1（热），放量下跌→接近 -1（恐慌，不是贪婪），缩量日不参与。
 #   3) 分位窗口：因子分位与合成分位均改为 50% 扩展历史分位 + 50% 滚动 250 日分位。
 # 全历史 20日横截面 IC：v04 +0.016 → v05 +0.047；60日 +0.011 → +0.054（无未来函数）。
-MAIN_MODEL = "v05-mixed-directional"      # 2026-12-23 起为主展示/排序口径
-LEGACY_MODEL = "v04-four-factor-refix"    # 退为对照虚线
+# ---------------------------------------------------------------------------
+# v06 定稿（2026-12-25）：两因子（一年位置 60% + 有方向成交热度 40%）+ 横截面校准
+# 背景（2026-12-25 用户反馈"一大堆贪婪中性、没有区分度"）：
+#   v05 在 12-23 / 12-24 各有 15/35 个板块 smooth5>=70（含 3~4 个 >=90），但全历史
+#   分区占比 8.9/20.9/40.7/20.4/9.1 与设计一致 ⇒ 不是算错，是设计问题：
+#   ① 三因子同源：v05 的 20日风险调整动量 / 60日残差动量 / 一年位置 横截面秩相关
+#      全历史均值 0.48~0.59、12-24 当天 0.68~0.72，20日反弹被算了三票；
+#   ② 纯纵向（只跟自己历史比）：普涨两周几乎所有板块的短周期因子同时处于自身历史
+#      高位 ⇒ 集体标"贪婪"；12-24 全市场 32/35 近20日上涨，但 60日中位 -13.6%、
+#      一年位置中位 18.6%，是低位反弹不是过热。
+# v06 改法（只做减法和校准，不引入预测性拟合）：
+#   1) 去掉 20日快动量与 60日残差动量，只留两个低相关因子：
+#      一年位置（区间高位=贵，权重 60%）+ 有方向成交热度（放量上涨正/放量下跌负，
+#      权重 40%）；二者全历史横截面日度秩相关仅 ~0.1（实测 0.07~0.12）。
+#   2) 每个因子得分 = 65% 自身历史混合分位（50%扩展+50%滚动250）
+#      + 35% 当日横截面排名（当日全部有效板块的 0~100 分位，不足20个不排名）。
+#      横截面分量只回答"今天在同批板块里偏热还是偏冷"，解决普涨日集体贪婪。
+#   3) 合成分再做一次自身历史混合分位 → 0~100 温度；5日平滑。分区语义不变。
+#   4) 位置 60% 权重 ⇒ 低位板块很难被抬到贪婪（全历史贪婪样本中位置因子<30 的占比
+#      8.0%→2.3%）；12-24 低位(原始位置<30%)却标贪婪的板块 8 个→2 个。
+# 参数邻域稳健性（_tests/tmp_sf_v06_grid.py：pos 50%~70% × 横截面 0~50% 共 24 组）：
+#   12-24 smooth5>=70 均 4~9 个（v05 为 15 个）；IC20 +0.053~+0.065、
+#   IC60 +0.059~+0.074，全部不低于 v05（+0.045 / +0.059）；
+#   全历史分区始终 ~[9~10, 20~21, 38~42, 20~21, 8.5~10]。
+# 定稿参数（60/40 × 横35）实测（_tests/tmp_sf_v06_validate.py，raw 到 2026-12-24）：
+#   12-24 >=70 15→7 个、均值 64.8→45.2；12-23 15→7 个、均值 64.4→46.0；
+#   全历史分区 9.5/20.0/41.1/20.3/9.1；日均>=70 9.6；
+#   普涨日(沪深300 20日>2%) >=70 均值 15.1→13.9；横截面 std 24.0→25.8；
+#   横截面 IC20 +0.0452→+0.0608、IC60 +0.0594→+0.0678（重叠样本 t 值仅作参考）。
+# ---------------------------------------------------------------------------
+MAIN_MODEL = "v06-position-flow-mixed"      # 2026-12-25 起为主展示/排序口径
+LEGACY_MODEL = "v04-four-factor-refix"      # 对照虚线（v04）
+V05_MODEL = "v05-mixed-directional"         # 2026-12-23~12-24 上一版口径（保留函数供对拍）
 SHADOW_MODEL = "v05-shadow-mixed-directional"  # 兼容旧引用
+V06_FACTOR_META = [
+    ("position", "一年位置", "处在近一年区间的高位还是低位（权重 60%；65% 自身历史分位 + 35% 当日板块排名）"),
+    ("volume", "成交热度", "20日放量上涨计正、放量下跌计负，缩量不计（权重 40%；65% 自身历史分位 + 35% 当日板块排名）"),
+]
+V06_WEIGHTS = {"position": 0.60, "volume": 0.40}
+V06_CROSS_WEIGHT = 0.35   # 每因子得分里"当日横截面排名"的权重（其余为自身历史混合分位）
+V06_CROSS_MIN = 20        # 当日有效板块不足此数时不做横截面排名（只用自身历史分位）
 SHADOW_FACTOR_META = [
     ("momentum", "涨势", "最近20日涨幅 ÷ 同期年化波动率（风险调整）"),
     ("relative", "相对强弱", "近60日相对沪深300的残差动量（扣除大盘β）"),
@@ -397,6 +440,146 @@ def calculate_sector_v05(rows, hs_dates, hs_map, repair=True):
         "splits": splits,
         "factors": pct,
     }
+
+
+def _v06_prepare(rows, repair=True):
+    """v06 单板块预处理：返回日期/收盘/折算修补清单 与 两个因子的原始值序列。
+
+    position   = (收盘 - 近250日最低) / (近250日最高 - 近250日最低)，0~1；
+    volume     = 近20日"放量上涨幅度 - 放量下跌幅度" / 总放量幅度，-1~+1
+                 （仅统计成交额高于自身20日均额的放量日；缩量日不参与）。
+    """
+    raw_close = [r[4] for r in rows]
+    splits = []
+    if repair:
+        rows, splits = repair_splits(rows)
+    dates = [r[0] for r in rows]
+    closes = [r[4] for r in rows]
+    amounts = [r[5] for r in rows]
+    n = len(rows)
+
+    returns = [None] * n
+    for i in range(1, n):
+        if closes[i - 1]:
+            returns[i] = closes[i] / closes[i - 1] - 1
+    amt_ma20 = rolling_mean(amounts, 20)   # 成交额 20 日均（成交额不受份额折算影响）
+
+    position = [None] * n
+    volume_heat = [None] * n
+    for i in range(20, n):
+        window = closes[max(0, i - 249):i + 1]
+        low, high = min(window), max(window)
+        position[i] = (closes[i] - low) / (high - low) if high > low else 0.5
+
+        up_surge = 0.0
+        dn_surge = 0.0
+        for k in range(i - 19, i + 1):
+            base = amt_ma20[k]
+            rk = returns[k]
+            if not base or rk is None:
+                continue
+            ex = amounts[k] / base - 1
+            if ex > 0:
+                if rk > 0:
+                    up_surge += ex
+                elif rk < 0:
+                    dn_surge += ex
+        total_surge = up_surge + dn_surge
+        volume_heat[i] = (up_surge - dn_surge) / total_surge if total_surge > 0 else 0.0
+
+    return {
+        "dates": dates, "close": closes, "close_raw": raw_close, "splits": splits,
+        "position": position, "volume": volume_heat,
+    }
+
+
+def _cross_percentile(values_by_name, min_n=V06_CROSS_MIN):
+    """当日横截面百分位（0~100，同值取中位秩）；有效板块不足 min_n 个返回 {}。"""
+    items = sorted((v, n) for n, v in values_by_name.items() if v is not None)
+    k = len(items)
+    if k < min_n:
+        return {}
+    out = {}
+    i = 0
+    while i < k:
+        j = i
+        while j + 1 < k and items[j + 1][0] == items[i][0]:
+            j += 1
+        pct = 100.0 * (i + j) / 2.0 / (k - 1)
+        for q in range(i, j + 1):
+            out[items[q][1]] = pct
+        i = j + 1
+    return out
+
+
+def calculate_sectors_v06(rows_map, hs_dates=None, hs_map=None, repair=True):
+    """v06 主口径（2026-12-25）：两因子 + 横截面校准，批量计算全部板块。
+
+    rows_map: {板块名: rows}，rows 为升序 [date, open, volume, low, close, amount]。
+    hs_dates / hs_map 仅为与 v05 调用签名对齐，v06 不使用沪深300（不扣β）。
+    返回 {板块名: {... 与 calculate_sector_v05 相同结构的键 ...}}，model=MAIN_MODEL。
+
+    计分链路（每个板块）：
+      ① 两因子原始值 → 各自 mixed_pct（50%扩展历史分位 + 50%滚动250日分位）
+      ② 因子得分 = (1-35%)×① + 35%×当日横截面百分位（只用当天已收盘的各板块因子值）
+      ③ 合成 = 0.60×位置得分 + 0.40×成交热度得分
+      ④ 温度 = mixed_pct(合成)；主展示 smooth5 = 温度 5 日均值
+    无未来函数：因子只用截至当天的价格/成交额；自身历史分位只用当天及以前的样本；
+    横截面排名只用当天各板块的因子值；warmup=250（不足为 None，不补造历史）。
+    """
+    keys = [k for k, _, _ in V06_FACTOR_META]
+    pre = {name: _v06_prepare(rows, repair) for name, rows in rows_map.items()}
+    ix = {name: {d: i for i, d in enumerate(p["dates"])} for name, p in pre.items()}
+
+    # 当日横截面表：factor -> date -> {name: 0~100}
+    cross = {k: {} for k in keys}
+    all_dates = sorted(set(d for p in pre.values() for d in p["dates"]))
+    for d in all_dates:
+        for k in keys:
+            vals = {}
+            for name, p in pre.items():
+                i = ix[name].get(d)
+                if i is not None and p[k][i] is not None:
+                    vals[name] = p[k][i]
+            cp = _cross_percentile(vals)
+            if cp:
+                cross[k][d] = cp
+
+    results = {}
+    for name, p in pre.items():
+        n = len(p["dates"])
+        fac = {}
+        for k in keys:
+            lon = mixed_pct(p[k])
+            table = cross[k]
+            arr = [None] * n
+            for i, d in enumerate(p["dates"]):
+                v = lon[i]
+                if v is None:
+                    continue
+                x = table.get(d, {}).get(name)
+                arr[i] = (1.0 - V06_CROSS_WEIGHT) * v + V06_CROSS_WEIGHT * x if x is not None else v
+            fac[k] = arr
+
+        composite = [None] * n
+        for i in range(n):
+            vals = [fac[k][i] for k in keys]
+            if all(v is not None for v in vals):
+                composite[i] = sum(V06_WEIGHTS[k] * fac[k][i] for k in keys)
+        score = mixed_pct(composite)
+        smooth5 = rolling_mean_valid(score, 5)
+        results[name] = {
+            "model": MAIN_MODEL,
+            "dates": p["dates"],
+            "score": score,
+            "smooth5": smooth5,
+            "comp_raw": composite,
+            "close": p["close"],
+            "close_raw": p["close_raw"],
+            "splits": p["splits"],
+            "factors": fac,
+        }
+    return results
 
 
 def detect_peaks(score, thresh=75, span=5):
