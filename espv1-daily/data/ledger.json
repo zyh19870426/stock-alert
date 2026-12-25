@@ -1,31 +1,29 @@
 {
  "schema": 1,
- "asOf": "2026-12-24",
- "positions": [
+ "asOf": "2026-12-25",
+ "positions": [],
+ "pending": [
   {
-   "code": "001296",
-   "name": "长江材料",
-   "buyDate": "2026-12-24",
-   "buyPrice": 18.4,
-   "cost": 18.4,
-   "shares": 27100,
-   "highWater": 20.6,
-   "signalDate": "2026-12-23",
-   "auto": true
+   "code": "600058",
+   "name": "五矿发展",
+   "signalDate": "2026-12-25",
+   "buyDate": "2026-12-28",
+   "limitUp": 8.36,
+   "prevClose": 7.6,
+   "amtRatio": 6.6368,
+   "amount": 171465364
   },
   {
-   "code": "003012",
-   "name": "东鹏控股",
-   "buyDate": "2026-12-24",
-   "buyPrice": 4.77,
-   "cost": 4.77,
-   "shares": 104800,
-   "highWater": 4.81,
-   "signalDate": "2026-12-23",
-   "auto": true
+   "code": "002882",
+   "name": "金龙羽",
+   "signalDate": "2026-12-25",
+   "buyDate": "2026-12-28",
+   "limitUp": 21.02,
+   "prevClose": 19.11,
+   "amtRatio": 3.6404,
+   "amount": 351058005
   }
  ],
- "pending": [],
  "closed": [
   {
    "code": "600983",
@@ -179,6 +177,34 @@
    "heldDays": 1,
    "shares": 14300,
    "pnlAmt": -6006.0,
+   "auto": true
+  },
+  {
+   "code": "001296",
+   "name": "长江材料",
+   "buyDate": "2026-12-24",
+   "sellDate": "2026-12-25",
+   "buyPrice": 18.4,
+   "sellPrice": 17.74,
+   "reason": "断板",
+   "pnlPct": -3.59,
+   "heldDays": 1,
+   "shares": 27100,
+   "pnlAmt": -17886.0,
+   "auto": true
+  },
+  {
+   "code": "003012",
+   "name": "东鹏控股",
+   "buyDate": "2026-12-24",
+   "sellDate": "2026-12-25",
+   "buyPrice": 4.77,
+   "sellPrice": 4.69,
+   "reason": "断板",
+   "pnlPct": -1.68,
+   "heldDays": 1,
+   "shares": 104800,
+   "pnlAmt": -8384.0,
    "auto": true
   }
  ]
