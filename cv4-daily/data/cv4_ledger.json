@@ -1,39 +1,7 @@
 {
  "version": "1.0",
- "asOf": "2026-12-23",
+ "asOf": "2026-12-25",
  "watch": {
-  "600020": {
-   "name": "中原高速",
-   "refDate": "2026-12-11",
-   "trigDate": "2026-12-11",
-   "refPrice": 4.04,
-   "expireDate": "2026-12-25",
-   "channel": "cold"
-  },
-  "601228": {
-   "name": "广州港",
-   "refDate": "2026-12-11",
-   "trigDate": "2026-12-11",
-   "refPrice": 3.11,
-   "expireDate": "2026-12-25",
-   "channel": "cold"
-  },
-  "003013": {
-   "name": "地铁设计",
-   "refDate": "2026-12-11",
-   "trigDate": "2026-12-11",
-   "refPrice": 21.8,
-   "expireDate": "2026-12-25",
-   "channel": "cold"
-  },
-  "601800": {
-   "name": "中国交建",
-   "refDate": "2026-12-11",
-   "trigDate": "2026-12-11",
-   "refPrice": 6.23,
-   "expireDate": "2026-12-25",
-   "channel": "hs300"
-  },
   "600035": {
    "name": "楚天高速",
    "refDate": "2026-12-14",
@@ -48,14 +16,6 @@
    "trigDate": "2026-12-14",
    "refPrice": 8.56,
    "expireDate": "2026-12-28",
-   "channel": "cold"
-  },
-  "002216": {
-   "name": "三全食品",
-   "refDate": "2026-12-16",
-   "trigDate": "2026-12-16",
-   "refPrice": 12.84,
-   "expireDate": "2026-12-30",
    "channel": "cold"
   },
   "002991": {
@@ -74,14 +34,6 @@
    "expireDate": "2026-12-30",
    "channel": "cold"
   },
-  "300453": {
-   "name": "三鑫医疗",
-   "refDate": "2026-12-17",
-   "trigDate": "2026-12-17",
-   "refPrice": 9.69,
-   "expireDate": "2026-12-31",
-   "channel": "cold"
-  },
   "601998": {
    "name": "中信银行",
    "refDate": "2026-12-17",
@@ -89,22 +41,6 @@
    "refPrice": 9.24,
    "expireDate": "2026-12-31",
    "channel": "hs300"
-  },
-  "002818": {
-   "name": "富森美",
-   "refDate": "2026-12-18",
-   "trigDate": "2026-12-18",
-   "refPrice": 11.4,
-   "expireDate": "2027-01-01",
-   "channel": "cold"
-  },
-  "601019": {
-   "name": "山东出版",
-   "refDate": "2026-12-18",
-   "trigDate": "2026-12-18",
-   "refPrice": 7.23,
-   "expireDate": "2027-01-01",
-   "channel": "cold"
   },
   "605098": {
    "name": "行动教育",
@@ -154,22 +90,6 @@
    "expireDate": "2027-01-04",
    "channel": "hs300"
   },
-  "002461": {
-   "name": "珠江啤酒",
-   "refDate": "2026-12-22",
-   "trigDate": "2026-12-22",
-   "refPrice": 8.79,
-   "expireDate": "2027-01-05",
-   "channel": "cold"
-  },
-  "600694": {
-   "name": "大商股份",
-   "refDate": "2026-12-22",
-   "trigDate": "2026-12-22",
-   "refPrice": 15.19,
-   "expireDate": "2027-01-05",
-   "channel": "cold"
-  },
   "000001": {
    "name": "平安银行",
    "refDate": "2026-12-22",
@@ -201,22 +121,6 @@
    "refPrice": 8.73,
    "expireDate": "2027-01-05",
    "channel": "hs300"
-  },
-  "300960": {
-   "name": "通业科技",
-   "refDate": "2026-12-23",
-   "trigDate": "2026-12-23",
-   "refPrice": 20.3,
-   "expireDate": "2027-01-06",
-   "channel": "cold"
-  },
-  "301097": {
-   "name": "天益医疗",
-   "refDate": "2026-12-23",
-   "trigDate": "2026-12-23",
-   "refPrice": 35.77,
-   "expireDate": "2027-01-06",
-   "channel": "cold"
   },
   "600612": {
    "name": "老凤祥",
@@ -258,14 +162,6 @@
    "expireDate": "2027-01-06",
    "channel": "hs300"
   },
-  "600585": {
-   "name": "海螺水泥",
-   "refDate": "2026-12-23",
-   "trigDate": "2026-12-23",
-   "refPrice": 17.99,
-   "expireDate": "2027-01-06",
-   "channel": "hs300"
-  },
   "600660": {
    "name": "福耀玻璃",
    "refDate": "2026-12-23",
@@ -288,6 +184,78 @@
    "trigDate": "2026-12-23",
    "refPrice": 2.98,
    "expireDate": "2027-01-06",
+   "channel": "hs300"
+  },
+  "002233": {
+   "name": "塔牌集团",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 7.66,
+   "expireDate": "2027-01-08",
+   "channel": "cold"
+  },
+  "300320": {
+   "name": "海达股份",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 9.7,
+   "expireDate": "2027-01-08",
+   "channel": "cold"
+  },
+  "600335": {
+   "name": "国机汽车",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 5.59,
+   "expireDate": "2027-01-08",
+   "channel": "cold"
+  },
+  "600662": {
+   "name": "外服控股",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 4.31,
+   "expireDate": "2027-01-08",
+   "channel": "cold"
+  },
+  "601326": {
+   "name": "秦港股份",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 3.58,
+   "expireDate": "2027-01-08",
+   "channel": "cold"
+  },
+  "603755": {
+   "name": "日辰股份",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 31.12,
+   "expireDate": "2027-01-08",
+   "channel": "cold"
+  },
+  "000651": {
+   "name": "格力电器",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 39.58,
+   "expireDate": "2027-01-08",
+   "channel": "hs300"
+  },
+  "601808": {
+   "name": "中海油服",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 12.67,
+   "expireDate": "2027-01-08",
+   "channel": "hs300"
+  },
+  "601985": {
+   "name": "中国核电",
+   "refDate": "2026-12-25",
+   "trigDate": "2026-12-25",
+   "refPrice": 9.73,
+   "expireDate": "2027-01-08",
    "channel": "hs300"
   }
  },
