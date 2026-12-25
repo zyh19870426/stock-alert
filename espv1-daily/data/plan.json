@@ -21,12 +21,12 @@
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4606,
+  "fresh": 4604,
   "fromCache": 0,
-  "failed": 0,
+  "failed": 2,
   "poolTotal": 4606,
-  "failRate": 0.0,
-  "level": "ok"
+  "failRate": 0.00043,
+  "level": "warn"
  },
  "params": {
   "stopLossPct": 20,
