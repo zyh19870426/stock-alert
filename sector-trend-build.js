@@ -104,8 +104,11 @@ async function fetchWithRetry(url, tries) {
     } catch (e) {
       lastErr = e
       if (k < n - 1) {
-        const w = /HTTP 403/.test(String(e && e.message)) ? [15000, 30000, 60000, 90000][Math.min(k, 3)] : 2000 * (k + 1)
-        log('  WARN ' + (e && e.message) + ' → ' + (w / 1000) + 's 后重试(' + (k + 1) + '/' + (n - 1) + ')')
+        const msg = String(e && e.message)
+        /* 403=限流（等更久）；502/超时=上游偶发（实测年份文件会偶发 502，2s 重试不够） */
+        const waits = /HTTP 403/.test(msg) ? [15000, 30000, 60000, 90000] : [3000, 8000, 20000]
+        const w = waits[Math.min(k, waits.length - 1)]
+        log('  WARN ' + msg + ' → ' + (w / 1000) + 's 后重试(' + (k + 1) + '/' + (n - 1) + ')')
         await sleep(w)
       }
     }
@@ -120,7 +123,7 @@ async function fetchCode(code, years) {
   for (const y of years || []) {
     const url = BASE + '/v6/line/48_' + code + '/01/' + y + '.js'
     try {
-      const txt = await fetchWithRetry(url, 3)
+      const txt = await fetchWithRetry(url, 4)
       parseBars(parseJsonp(txt).data).forEach(([d, c]) => { map.set(d, c) })
     } catch (e) {
       if (/403/.test(String(e && e.message))) n403++
@@ -171,20 +174,44 @@ async function main() {
     })
   }
 
+  /* ★自愈修复：既有快照里某代码出现「连续 ≥5 个交易日缺失」的内部空洞（多为某年文件上次抓取 403/超时被吞）
+     ⇒ 自动补抓空洞所跨年份文件；开头缺失（指数成立前）不算。 */
+  const repairMap = {}
+  if (!FULL) {
+    const d0 = old.dates
+    CODES.forEach(code => {
+      const arr = old.codes[code] || []
+      const ys = new Set()
+      let run = 0
+      for (let i = 0; i <= arr.length; i++) {
+        const isNull = i < arr.length && arr[i] == null
+        if (isNull) run++
+        else {
+          if (run >= 5) for (let j = i - run; j < i; j++) ys.add(String(d0[j]).slice(0, 4))
+          run = 0
+        }
+      }
+      if (ys.size) repairMap[code] = Array.from(ys).sort()
+    })
+    const rk = Object.keys(repairMap)
+    if (rk.length) log('检测到内部空洞：' + rk.map(c => c + '(' + repairMap[c].join(',') + ')').join(' ') + ' → 本轮补抓对应年份文件')
+  }
+
   /* 串行抓取（限速）；逐代码打点便于发现限流 */
   const merged = {}
   let total403 = 0
   for (let i = 0; i < CODES.length; i++) {
     const code = CODES[i]
     const t1 = Date.now()
-    const r = await fetchCode(code, FULL ? years : [])
+    const extra = FULL ? years : (repairMap[code] || [])
+    const r = await fetchCode(code, extra)
     total403 += r.n403
     const m = baseMaps[code] || new Map()
     r.map.forEach((v, k) => m.set(k, v))
     merged[code] = m
     log('  [' + (i + 1) + '/' + CODES.length + '] ' + code + ' 合并后 ' + m.size + ' 根，用时 ' + ((Date.now() - t1) / 1000).toFixed(1) + 's' + (r.n403 ? '（年份403×' + r.n403 + '）' : ''))
   }
-  if (total403) log('警告：过程中年份文件出现 403 共 ' + total403 + ' 次（若年份大片失败需降速重跑 --full）')
+  if (total403) log('警告：过程中年份文件出现 403 共 ' + total403 + ' 次（已靠重试/下轮自愈修复）')
 
   /* 校验：每代码有数据且最新日期=全局最新；总根数足够 5 年档 */
   let gMax = ''
@@ -199,6 +226,16 @@ async function main() {
   CODES.forEach(c => merged[c].forEach((v, d) => dset.add(d)))
   const allDates = Array.from(dset).sort()
   if (allDates.length < 1215) bad.push('总交易日仅 ' + allDates.length + ' < 1215')
+  /* 内部空洞校验：任一代码在「首个有值日之后」出现连续 ≥3 日缺失 → 视为年份文件缺失，拒绝写入（下轮自愈） */
+  CODES.forEach(c => {
+    let seen = false, run = 0
+    for (const d of allDates) {
+      const v = merged[c].get(d)
+      if (v === undefined) { if (seen) run++ }
+      else { seen = true; run = 0 }
+      if (run >= 3) { bad.push(c + ':内部缺口 ' + run + '+ 日'); break }
+    }
+  })
   if (bad.length) {
     console.error('FAIL 数据不完整：' + bad.slice(0, 12).join(' | ') + (bad.length > 12 ? ' …共' + bad.length + '项' : ''))
     process.exit(1)
