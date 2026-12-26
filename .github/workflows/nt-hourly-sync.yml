@@ -35,7 +35,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 35   # ★2026-12-08 加入 flow-daily（云端实测数分钟），25 分不够
+    timeout-minutes: 45   # ★2026-12-08 加入 flow-daily（云端实测数分钟），25 分不够；★12-26 末尾追加 segment-trend 快照兜底（~6 分钟）
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -140,3 +140,28 @@ jobs:
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
             echo "purged $f"
           done
+
+      # ★2026-12-26 新增：板块涨跌幅走势快照兜底（同 sector-trend.yml 同一脚本）。
+      #   放在主提交之后单独提交：脚本串行限速约 6 分钟（同花顺对突发并发 403），不拖累上面主数据的提交；
+      #   --trading-window 闸门：仅北京工作日 09:05~16:25 真抓；内容指纹相同则不写盘、不提交。
+      - name: Build sector-trend snapshot（盘中兜底，独立提交）
+        continue-on-error: true
+        run: |
+          if ! node sector-trend-build.js --trading-window; then
+            echo "::warning::板块走势快照构建失败（页面将停在旧快照；sector-trend.yml 也会红灯）"
+            exit 0
+          fi
+          git add sector-trend.json 2>/dev/null || true
+          if git diff --cached --quiet; then echo "sector-trend 无变化"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: sector-trend snapshot (hourly fallback) $(TZ=Asia/Shanghai date +%F' '%H:%M) [skip ci]"
+          ok=0
+          for i in 1 2 3; do
+            if git push; then ok=1; break; fi
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then echo "::error::sector-trend 推送失败"; exit 1; fi
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/sector-trend.json" || true
+          echo "sector-trend pushed & purged"

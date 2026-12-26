@@ -1,0 +1,80 @@
+name: sector-trend
+
+# 板块涨跌幅走势 · 云端快照（2026-12-26 新增）
+# ---------------------------------------------------------------------------
+# 为什么需要：控制台「板块涨跌幅走势」页原先由浏览器直连同花顺行业K线 JSONP
+#   (d.10jqka.com.cn/v6/line/48_<code>/01/<year>.js)。2026-12-26 实测同花顺加了
+#   Referer 白名单：自家域 200 JS，无 Referer / 外站 403 HTML ⇒ 浏览器 ORB 拦截
+#   ⇒ 整页「暂无数据」。浏览器无法伪造 Referer，只能由云端服务端抓。
+#
+# 做什么：node sector-trend-build.js 带同花顺自家 Referer 抓 55 个行业指数
+#   (26 个大类，与 console.html ST_GROUPS 一一对应) 的日K 收盘价，合并 last.js(含盘中)
+#   + 年份文件，输出 sector-trend.json（最近 1240 交易日，口径与原页面直连一致）。
+#   页面多源按 meta.updated 取最新：同域 / jsDelivr@main / 镜像 / raw。
+#
+# 调度：交易日盘中每 30 分钟（cron 用 UTC：01:07~07:37 = 北京 09:07~15:37，含 15:37 收盘定稿）
+#       + 北京 16:12 收尾一次。幂等：内容指纹 meta.fp 相同则不写盘、不产生提交。
+#       ★本仓 schedule 会丢单/漂移；nt-hourly-sync.yml 里另有同一脚本的小时级兜底
+#       （带 --trading-window 闸门，窗口外秒退）。
+# 失败：任一代码无数据/最新日期落后/根数不足 → 脚本 exit 1 红灯，不写半成品。
+on:
+  schedule:
+    - cron: '7,37 1-7 * * 1-5'   # 北京 09:07~15:37 每 30 分钟
+    - cron: '12 8 * * 1-5'       # 北京 16:12 收盘收尾
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sector-trend
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build sector-trend.json（同花顺 55 行业日K → 快照）
+        run: node sector-trend-build.js
+
+      - name: Commit data
+        run: |
+          [ -f sector-trend.json ] && git add sector-trend.json
+          if git diff --cached --quiet; then echo "数据无变化（幂等或指纹相同）"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: sector-trend snapshot $(TZ=Asia/Shanghai date +%F' '%H:%M) [skip ci]"
+          ok=0
+          for i in 1 2 3; do
+            if git push; then ok=1; break; fi
+            echo "::warning::push 被拒（第 $i 次），合并远端后重试"
+            git -c pull.rebase=false pull --no-rebase -X ours --no-edit origin "${GITHUB_REF_NAME}" || true
+            sleep $((i * 5))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::连续 3 次推送失败，sector-trend.json 未上云"
+            exit 1
+          fi
+          echo "push OK（第 $i 次尝试）"
+
+      - name: Purge jsDelivr cache
+        run: |
+          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/sector-trend.json" || true
+          echo purged sector-trend.json
+
+      - name: Notify failure
+        if: failure()
+        env:
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+        run: |
+          [ -z "$WECOM_WEBHOOK" ] && echo "无 WECOM_WEBHOOK，跳过" && exit 0
+          curl -sS --max-time 20 -H 'Content-Type: application/json' \
+            -d "{\"msgtype\":\"markdown\",\"markdown\":{\"content\":\"**板块涨跌幅走势快照构建失败**\n运行：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\n同花顺可能又改风控/限流，页面将停在旧快照。\"}}" \
+            "$WECOM_WEBHOOK" || true
