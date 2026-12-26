@@ -46,7 +46,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 function httpGetText(url, timeout) {
   return new Promise((res, rej) => {
-    const isHttp = /^http:///////.test(url)
+    const isHttp = url.slice(0, 7) === 'http://'
     const mod = isHttp ? http : https
     const req = mod.get(url, {
       timeout: timeout || 15000,
