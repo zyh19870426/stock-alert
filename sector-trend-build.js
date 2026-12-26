@@ -104,8 +104,11 @@ async function fetchWithRetry(url, tries) {
     } catch (e) {
       lastErr = e
       if (k < n - 1) {
-        const w = /HTTP 403/.test(String(e && e.message)) ? [15000, 30000, 60000, 90000][Math.min(k, 3)] : 2000 * (k + 1)
-        log('  WARN ' + (e && e.message) + ' → ' + (w / 1000) + 's 后重试(' + (k + 1) + '/' + (n - 1) + ')')
+        const msg = String(e && e.message)
+        /* 403=限流（等更久）；502/超时=上游偶发（实测年份文件会偶发 502，2s 重试不够） */
+        const waits = /HTTP 403/.test(msg) ? [15000, 30000, 60000, 90000] : [3000, 8000, 20000]
+        const w = waits[Math.min(k, waits.length - 1)]
+        log('  WARN ' + msg + ' → ' + (w / 1000) + 's 后重试(' + (k + 1) + '/' + (n - 1) + ')')
         await sleep(w)
       }
     }
@@ -120,7 +123,7 @@ async function fetchCode(code, years) {
   for (const y of years || []) {
     const url = BASE + '/v6/line/48_' + code + '/01/' + y + '.js'
     try {
-      const txt = await fetchWithRetry(url, 3)
+      const txt = await fetchWithRetry(url, 4)
       parseBars(parseJsonp(txt).data).forEach(([d, c]) => { map.set(d, c) })
     } catch (e) {
       if (/403/.test(String(e && e.message))) n403++
