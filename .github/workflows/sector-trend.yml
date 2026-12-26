@@ -11,6 +11,9 @@ name: sector-trend
 #   (26 个大类，与 console.html ST_GROUPS 一一对应) 的日K 收盘价，合并 last.js(含盘中)
 #   + 年份文件，输出 sector-trend.json（最近 1240 交易日，口径与原页面直连一致）。
 #   页面多源按 meta.updated 取最新：同域 / jsDelivr@main / 镜像 / raw。
+#   ★同花顺对单 IP 频率敏感（实测 ~1.2 req/s 连续抓就 403）⇒ 日常**增量**：只抓 55 个 last.js
+#     （各 1 请求，合并进既有快照，约 3~4 分钟）；首次/`--full` 才抓年份文件重建全量历史（约 385 请求，
+#     串行 3.2s 间隔，约 20~25 分钟）。限流后需等一段时间恢复，所以不要把并发/速度调高。
 #
 # 调度：交易日盘中每 30 分钟（cron 用 UTC：01:07~07:37 = 北京 09:07~15:37，含 15:37 收盘定稿）
 #       + 北京 16:12 收尾一次。幂等：内容指纹 meta.fp 相同则不写盘、不产生提交。
@@ -22,6 +25,11 @@ on:
     - cron: '7,37 1-7 * * 1-5'   # 北京 09:07~15:37 每 30 分钟
     - cron: '12 8 * * 1-5'       # 北京 16:12 收盘收尾
   workflow_dispatch:
+    inputs:
+      full:
+        description: '强制全量重抓年份历史（约 20~25 分钟；日常增量约 3~4 分钟）'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -33,7 +41,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -41,8 +49,8 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Build sector-trend.json（同花顺 55 行业日K → 快照）
-        run: node sector-trend-build.js
+      - name: Build sector-trend.json（同花顺 55 行业日K → 快照；无快照自动全量，有则增量）
+        run: node sector-trend-build.js ${{ inputs.full == 'true' && '--full' || '' }}
 
       - name: Commit data
         run: |

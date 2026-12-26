@@ -8,12 +8,18 @@
  * 浏览器无法伪造 Referer，所以改由 Actions 服务端（带同花顺自家 Referer）抓取，
  *   产出 sector-trend.json 提交到仓库根；页面多源按 meta.updated 取最新。
  *
- * 数据：同花顺 55 个行业指数（881xxx，与 console.html ST_GROUPS 一一对应）日K收盘价，
- *   口径与页面原直连完全一致（f[4]=收盘）。合并 last.js(140根，含当日盘中) + 年份文件。
- * 输出：{meta:{as_of,updated,fp,rows,codes}, dates:["YYYYMMDD"…升序], codes:{code:[close|null…]}}
- *   所有代码按统一交易日历对齐；缺失=null。只保留最近 MAX_ROWS 个交易日（5年档=1215）。
- * 幂等：meta.fp = 内容哈希；与既有文件相同则不重写（git diff 为空 ⇒ 不产生提交）。
- * 失败策略：任一代码取不到数据/最新日期落后全局最新 → 显式 exit 1，不写半成品。
+ * ★增量模式（默认，已有 snapshot 时）：
+ *   同花顺对单 IP 请求频率敏感（实测 ~1.2 req/s 连续抓 → 403；限流后连正确 Referer 也 403 一段时间）。
+ *   因此日常只抓 55 个代码各 1 次 last.js（最近 140 根，含盘中当日 bar），合并进已有快照；
+ *   全量历史只在首次/`--full` 时抓（55 代码 × 6 个年份文件 2021~2026 + last.js ≈ 385 请求），
+ *   串行 3.2s 间隔（≈18 次/分）避开限流阈值，一次约 20~25 分钟。
+ *   日常增量 55 请求 ≈ 3~4 分钟；幂等（meta.fp 相同不写盘、不产生提交）。
+ *
+ * 输出：{meta:{as_of,updated,src,rows,ncode,fp}, dates:["YYYYMMDD"…升序], codes:{code:[close|null…]}}
+ *   - 所有代码按统一交易日历对齐；缺失=null；只保留最近 1240 个交易日（5年档=1215，留缓冲）。
+ *   - 口径同原页面直连：同花顺行业指数日K收盘价（f[4]），不做任何复权/调整。
+ * 失败策略：任一代码取不到数据 / 最新日期落后全局最新 / 根数不足 → exit 1，不写半成品。
+ * 参数：--full（忽略现有快照，重抓年份文件重建）；--trading-window（工作日 09:05~16:25 外秒退，供 nt-hourly-sync 寄生用）。
  */
 'use strict'
 const http = require('http')
@@ -23,10 +29,9 @@ const path = require('path')
 const crypto = require('crypto')
 
 const OUT = path.join(__dirname, 'sector-trend.json')
-const MAX_ROWS = 1240          // 5年档 ST.days=1215，留 25 根缓冲
-const YEARS_BACK = 6           // 取 当前年 + 前 6 年 = 7 个年份文件（多取一年防年初跨年）
-const CONCURRENCY = 1          // 同花顺对突发并发会 403（实测并发 6 立刻限流），串行慢一点更稳
-const GAP_MS = 420             // 每次请求后间隔（≈1.2 req/s，全量约 6 分钟）
+const MAX_ROWS = 1240
+const YEARS_BACK = 5           // 全量：当前年 + 前 5 年 = 6 个年份文件（2021~2026）
+const GAP_MS = 3200            // 每次请求后间隔（≈18 次/分；实测 1.2 次/秒会被同花顺 403）
 const BASE = process.env.SECTOR_TREND_BASE || 'https://d.10jqka.com.cn'   // 本地调试可指到回环代理
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const REFERER = 'https://stock.10jqka.com.cn/'
@@ -74,7 +79,7 @@ function parseJsonp(s) {
   return JSON.parse(s.slice(i + 1, j))
 }
 
-/* data: "20260604,16771.899,17388.275,16749.909,17278.306,4228503000,...,0;..." → [{d, c}] */
+/* data: "20260604,16771.899,17388.275,16749.909,17278.306,4228503000,...,0;..." → [[d,c]]（f[4]=收盘） */
 function parseBars(data) {
   const out = []
   String(data || '').split(';').forEach(seg => {
@@ -89,7 +94,7 @@ function parseBars(data) {
 }
 
 async function fetchWithRetry(url, tries) {
-  const n = tries || 3
+  const n = tries || 4
   let lastErr
   for (let k = 0; k < n; k++) {
     try {
@@ -98,50 +103,46 @@ async function fetchWithRetry(url, tries) {
       return r
     } catch (e) {
       lastErr = e
-      if (k < n - 1) await sleep(/HTTP 403/.test(String(e && e.message)) ? [8000, 25000, 60000][Math.min(k, 2)] : 1500 * (k + 1))
+      if (k < n - 1) {
+        const w = /HTTP 403/.test(String(e && e.message)) ? [15000, 30000, 60000, 90000][Math.min(k, 3)] : 2000 * (k + 1)
+        log('  WARN ' + (e && e.message) + ' → ' + (w / 1000) + 's 后重试(' + (k + 1) + '/' + (n - 1) + ')')
+        await sleep(w)
+      }
     }
   }
   throw lastErr
 }
 
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length)
-  let idx = 0
-  async function worker() {
-    while (true) {
-      const i = idx++
-      if (i >= items.length) return
-      out[i] = await fn(items[i], i)
-    }
-  }
-  const ws = []
-  for (let k = 0; k < limit; k++) ws.push(worker())
-  await Promise.all(ws)
-  return out
-}
-
+/* 抓一个代码：years 非空时合并年份文件（全量），否则仅 last.js（增量） */
 async function fetchCode(code, years) {
   const map = new Map()
-  /* 年份文件（历史整年），失败不影响其它年份（当年文件在年初可能为空） */
-  for (const y of years) {
+  let n403 = 0
+  for (const y of years || []) {
     const url = BASE + '/v6/line/48_' + code + '/01/' + y + '.js'
     try {
       const txt = await fetchWithRetry(url, 3)
       parseBars(parseJsonp(txt).data).forEach(([d, c]) => { map.set(d, c) })
     } catch (e) {
-      /* 只有「最老的年份可能缺」容忍；当年文件失败则最终由 last.js 覆盖，仍无数据会报错 */
+      if (/403/.test(String(e && e.message))) n403++
+      /* 年份文件缺失可容忍（last.js 兜最近 140 根，历史由既有快照保留）；全无数据会在主流程校验报错 */
     }
   }
-  /* last.js：最近 140 根，含当日盘中 bar，覆盖同年份文件同日期 */
   const url = BASE + '/v6/line/48_' + code + '/01/last.js'
   const txt = await fetchWithRetry(url, 4)
   parseBars(parseJsonp(txt).data).forEach(([d, c]) => { map.set(d, c) })
-  return map
+  return { map, n403 }
+}
+
+function loadOld() {
+  try {
+    const d = JSON.parse(fs.readFileSync(OUT, 'utf8'))
+    if (d && Array.isArray(d.dates) && d.codes && d.dates.length >= 1000) return d
+  } catch (e) {}
+  return null
 }
 
 async function main() {
   const t0 = Date.now()
-  /* 寄生在 nt-hourly-sync 里全天每小时被叫醒时用：只在北京时间工作日 09:05~16:25 真抓，其余秒退 */
   if (process.argv.includes('--trading-window')) {
     const bj = new Date(Date.now() + 8 * 3600e3)
     const dow = bj.getUTCDay(), hm = bj.getUTCHours() * 60 + bj.getUTCMinutes()
@@ -150,57 +151,75 @@ async function main() {
       return
     }
   }
-  /* 年份范围：北京当前年往前 YEARS_BACK 年（错误年份文件抓空不影响，last.js 总有最近 140 根） */
+
+  const old = loadOld()
+  const FULL = process.argv.includes('--full') || !old
   const y0 = new Date(Date.now() + 8 * 3600 * 1000).getUTCFullYear()
   const years = []
   for (let y = y0; y >= y0 - YEARS_BACK; y--) years.push(String(y))
-  log('抓取 ' + CODES.length + ' 个行业指数 × ' + years.length + ' 个年份文件（' + years[years.length - 1] + '~' + years[0] + '，并发 ' + CONCURRENCY + '）…')
+  log((FULL ? '全量' : '增量') + '：' + CODES.length + ' 个行业指数' + (FULL ? '（年份文件 ' + years[years.length - 1] + '~' + years[0] + ' + last.js，共约 ' + (CODES.length * (years.length + 1)) + ' 请求）' : '（仅 last.js 55 请求，合并既有快照 ' + old.dates.length + ' 天）') + '，请求间隔 ' + GAP_MS + 'ms')
 
-  const maps = await mapLimit(CODES, CONCURRENCY, async (code) => await fetchCode(code, years))
+  /* 既有快照底座：date → close */
+  const baseMaps = {}
+  if (!FULL) {
+    const d0 = old.dates, D0 = d0.length
+    CODES.forEach(code => {
+      const arr = old.codes[code]
+      const m = new Map()
+      if (Array.isArray(arr)) for (let i = 0; i < D0; i++) if (arr[i] != null) m.set(d0[i], arr[i])
+      baseMaps[code] = m
+    })
+  }
 
-  /* 校验：每个代码都必须有数据，且最新日期等于全局最新（缺失/滞后直接失败） */
+  /* 串行抓取（限速）；逐代码打点便于发现限流 */
+  const merged = {}
+  let total403 = 0
+  for (let i = 0; i < CODES.length; i++) {
+    const code = CODES[i]
+    const t1 = Date.now()
+    const r = await fetchCode(code, FULL ? years : [])
+    total403 += r.n403
+    const m = baseMaps[code] || new Map()
+    r.map.forEach((v, k) => m.set(k, v))
+    merged[code] = m
+    log('  [' + (i + 1) + '/' + CODES.length + '] ' + code + ' 合并后 ' + m.size + ' 根，用时 ' + ((Date.now() - t1) / 1000).toFixed(1) + 's' + (r.n403 ? '（年份403×' + r.n403 + '）' : ''))
+  }
+  if (total403) log('警告：过程中年份文件出现 403 共 ' + total403 + ' 次（若年份大片失败需降速重跑 --full）')
+
+  /* 校验：每代码有数据且最新日期=全局最新；总根数足够 5 年档 */
   let gMax = ''
-  maps.forEach(m => { const ks = Array.from(m.keys()).sort(); if (ks.length && ks[ks.length - 1] > gMax) gMax = ks[ks.length - 1] })
+  CODES.forEach(c => { let mx = ''; merged[c].forEach((v, d) => { if (d > mx) mx = d }); if (mx > gMax) gMax = mx })
   const bad = []
-  maps.forEach((m, i) => {
-    const ks = Array.from(m.keys()).sort()
-    if (!ks.length) bad.push(CODES[i] + ':无数据')
-    else if (ks[ks.length - 1] !== gMax) bad.push(CODES[i] + ':最新 ' + ks[ks.length - 1] + ' < ' + gMax)
-    else if (ks.length < MAX_ROWS) bad.push(CODES[i] + ':仅 ' + ks.length + ' 根 < ' + MAX_ROWS)
+  CODES.forEach(c => {
+    const ks = Array.from(merged[c].keys()).sort()
+    if (!ks.length) bad.push(c + ':无数据')
+    else if (ks[ks.length - 1] !== gMax) bad.push(c + ':最新 ' + ks[ks.length - 1] + ' < ' + gMax)
   })
+  const dset = new Set()
+  CODES.forEach(c => merged[c].forEach((v, d) => dset.add(d)))
+  const allDates = Array.from(dset).sort()
+  if (allDates.length < 1215) bad.push('总交易日仅 ' + allDates.length + ' < 1215')
   if (bad.length) {
     console.error('FAIL 数据不完整：' + bad.slice(0, 12).join(' | ') + (bad.length > 12 ? ' …共' + bad.length + '项' : ''))
     process.exit(1)
   }
 
-  /* 统一交易日历（并集升序）→ 裁到最近 MAX_ROWS 根 */
-  const dset = new Set()
-  maps.forEach(m => m.forEach((v, d) => dset.add(d)))
-  let dates = Array.from(dset).sort()
-  if (dates.length > MAX_ROWS) dates = dates.slice(dates.length - MAX_ROWS)
+  const dates = allDates.length > MAX_ROWS ? allDates.slice(allDates.length - MAX_ROWS) : allDates
   const D = dates.length
-
   const codes = {}
-  CODES.forEach((code, i) => {
-    const m = maps[i]
-    const arr = new Array(D)
-    for (let k = 0; k < D; k++) {
-      const v = m.get(dates[k])
-      arr[k] = v === undefined ? null : Math.round(v * 100) / 100
-    }
-    codes[code] = arr
+  CODES.forEach(c => {
+    const m = merged[c], arr = new Array(D)
+    for (let k = 0; k < D; k++) { const v = m.get(dates[k]); arr[k] = v === undefined ? null : Math.round(v * 100) / 100 }
+    codes[c] = arr
   })
 
   const payload = { dates: dates, codes: codes }
   const fp = crypto.createHash('md5').update(JSON.stringify(payload)).digest('hex')
-
-  let old = null
-  try { old = JSON.parse(fs.readFileSync(OUT, 'utf8')) } catch (e) {}
   if (old && old.meta && old.meta.fp === fp) {
-    log('无变化（fp=' + fp.slice(0, 10) + '，as_of=' + gMax + '），跳过写盘')
+    log('无变化（fp=' + fp.slice(0, 10) + '，as_of=' + gMax + '），跳过写盘；总耗时 ' + ((Date.now() - t0) / 1000).toFixed(0) + 's')
     return
   }
-  if (old && old.meta) log('变化：as_of ' + (old.meta.as_of || '?') + ' → ' + gMax + '，旧末行收盘变化/新 bar')
+  if (old && old.meta) log('变化：as_of ' + (old.meta.as_of || '?') + ' → ' + gMax + '，最早日 ' + (old.dates[0] || '?') + ' → ' + dates[0])
 
   const out = {
     meta: {
@@ -217,8 +236,7 @@ async function main() {
   const tmp = OUT + '.tmp'
   fs.writeFileSync(tmp, JSON.stringify(out))
   fs.renameSync(tmp, OUT)
-  const kb = (fs.statSync(OUT).size / 1024).toFixed(0)
-  log('写入 ' + path.basename(OUT) + '：' + D + ' 交易日 ' + dates[0] + '~' + dates[D - 1] + '，' + kb + 'KB，用时 ' + ((Date.now() - t0) / 1000).toFixed(1) + 's')
+  log('写入 ' + path.basename(OUT) + '：' + D + ' 交易日 ' + dates[0] + '~' + dates[D - 1] + '，' + (fs.statSync(OUT).size / 1024).toFixed(0) + 'KB，用时 ' + ((Date.now() - t0) / 1000).toFixed(1) + 's')
 }
 
 main().catch(e => { console.error('FAIL ' + (e && e.stack || e)); process.exit(1) })
