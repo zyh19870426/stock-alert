@@ -35,7 +35,9 @@ import sys
 
 KINDS = {
     "espv1": {"plan": "espv1-daily/data/plan.json", "stamp": "espv1-daily/data/plan-stamp.json",
-              "schema": 2, "window": "1840", "name": "ESP-V1"},
+              "schema": 2, "window": "1840", "name": "ESP-V1",
+              # ★2026-12-27：ESP 新版清单必须与 ESP-V1 同日同步产出（两页同数据更新）
+              "new_plan": "espv1-daily/data/plan-new.json"},
     "cv4":   {"plan": "cv4-daily/data/plan.json",   "stamp": "cv4-daily/data/plan-stamp.json",
               "schema": 3, "window": "1505", "name": "CV4"},
 }
@@ -78,7 +80,14 @@ def write_stamp(cfg):
     today = datetime.date.today().isoformat()
     old = _load(cfg["stamp"]) or {}
     attempts = int(old.get("attempts") or 0) + 1 if old.get("date") == today else 1
-    st = {"date": today, "dataDate": plan.get("dataDate"),
+    dd = plan.get("dataDate")
+    if cfg.get("new_plan"):
+        # 新版清单必须与 ESP-V1 同日：任一落后则 stamp 记落后的 dataDate，下一轮会继续补跑
+        np = _load(cfg["new_plan"])
+        nd = (np or {}).get("dataDate")
+        if not nd or str(nd) != str(dd):
+            dd = nd or ""
+    st = {"date": today, "dataDate": dd,
           "generatedAt": plan.get("generatedAt"), "attempts": attempts,
           "at": datetime.datetime.now().isoformat(timespec="seconds")}
     os.makedirs(os.path.dirname(cfg["stamp"]), exist_ok=True)
@@ -133,7 +142,13 @@ def main():
         else:
             st = _load(cfg["stamp"]) or {}
             lc = latest_closed_day(now).isoformat()
-            if str(st.get("dataDate")) == lc:
+            _new_ok = True
+            if cfg.get("new_plan") and str(st.get("dataDate")) == lc:
+                _nj = _load(cfg["new_plan"])
+                _new_ok = bool(_nj and str(_nj.get("dataDate")) == lc)
+                if not _new_ok:
+                    print("[gate] stamp 最新但新版 plan-new 未同步 → 需要补跑")
+            if str(st.get("dataDate")) == lc and _new_ok:
                 reason = "已是最新收盘日清单（stamp dataDate=%s）" % lc
             elif st.get("date") == today and int(st.get("attempts") or 0) >= MAX_ATTEMPTS \
                     and not eod_ok:
@@ -147,8 +162,14 @@ def main():
                           % (cfg["plan"], j.get("schema"), cfg["schema"]))
                 elif j is not None and str(j.get("dataDate")) == lc \
                         and str(j.get("generatedAt") or "")[:10] >= lc:
-                    reason = "plan 已含最新收盘日数据（dataDate=%s，生成于 %s），无需重跑" \
-                             % (j.get("dataDate"), j.get("generatedAt"))
+                    _nj2 = _load(cfg.get("new_plan")) if cfg.get("new_plan") else None
+                    if cfg.get("new_plan") and not (_nj2 and str(_nj2.get("dataDate")) == lc
+                                                    and str(_nj2.get("generatedAt") or "")[:10] >= lc):
+                        print("[gate] plan 已最新但新版 plan-new 未同步（dataDate=%s）→ 需要补跑"
+                              % ((_nj2 or {}).get("dataDate")))
+                    else:
+                        reason = "plan 已含最新收盘日数据（dataDate=%s，生成于 %s），无需重跑" \
+                                 % (j.get("dataDate"), j.get("generatedAt"))
 
     run = reason is None
     # ★2026-12-10：新增 --decide。寄生兜底 workflow（sector-fng.yml 末尾）用它决定要不要跑，

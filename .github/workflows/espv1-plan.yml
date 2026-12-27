@@ -84,6 +84,19 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: python assert-plan.py
 
+      # ★2026-12-27 新增：ESP 新版操作清单（含冲高回落卖出）
+      #   选股/闸门/环境复用同日 plan.json（严格同步）；账本独立 ledger-new.json（同一起点）。
+      #   5m 数据只对持仓股取新浪 5m；失败/缺失时当日不触发冲高回落并写入 pullHealth，不阻断 ESP-V1。
+      - name: 生成新版操作清单（含冲高回落卖出）
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          python espv1_new_independent.py --no-fetch 2>&1 | tee espv1-daily/data/plan-new-run.log
+
+      - name: Assert 新版产出有效（与 ESP-V1 选股/闸门/环境一致）
+        if: steps.gate.outputs.run == 'true'
+        run: python assert-plan-new.py
+
       # 记一次尝试：当天已成功（dataDate=今天）就不再重跑；失败则下一小时继续
       # ★必须 always()：引擎/断言失败时这一步也要跑，否则 attempts 永不增加，
       #   plan_gate 的「试满 3 次就停」形同虚设，坏掉的一天会每小时空跑一整夜。
@@ -94,7 +107,7 @@ jobs:
       - name: Commit data
         if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json; do
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json; do
             [ -f "$f" ] && git add -f "$f"
           done
           if git diff --cached --quiet; then echo "数据无变化（同日重跑/非交易日）"; exit 0; fi
@@ -114,7 +127,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json; do
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
           done
           echo purged
@@ -123,8 +136,7 @@ jobs:
       - name: Commit run log (only on failure)
         if: failure() && steps.gate.outputs.run == 'true'
         run: |
-          [ -f espv1-daily/data/plan-run.log ] || exit 0
-          git add -f espv1-daily/data/plan-run.log
+          for f in espv1-daily/data/plan-run.log espv1-daily/data/plan-new-run.log; do [ -f "$f" ] && git add -f "$f"; done
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
