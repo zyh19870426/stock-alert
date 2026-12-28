@@ -3,15 +3,15 @@
  "strategy": "CV4",
  "version": "1.4",
  "engine": "independent",
- "generatedAt": "2026-12-25T22:52:17+08:00",
- "dataDate": "2026-12-25",
- "targetDate": "2026-12-28",
- "elapsedSec": 725.6,
+ "generatedAt": "2026-12-28T18:25:48+08:00",
+ "dataDate": "2026-12-28",
+ "targetDate": "2026-12-29",
+ "elapsedSec": 432.4,
  "gate": {
   "open": false,
-  "benchPrevClose": 3929.5,
-  "benchMA60": 4073.37,
-  "note": "沪深300 前收 3929.50 MA60 4073.37 → 关"
+  "benchPrevClose": 3902.84,
+  "benchMA60": 4064.43,
+  "note": "沪深300 前收 3902.84 MA60 4064.43 → 关"
  },
  "params": {
   "slots": 12,
@@ -23,12 +23,12 @@
   "coldQ": 0.33,
   "capital": 1000000.0
  },
- "q33": 1141290.3360871999,
+ "q33": 1139347.3661715996,
  "dataHealth": {
   "poolTotal": 4424,
-  "scanned": 4358,
+  "scanned": 4359,
   "fresh": 4425,
-  "cached": 132,
+  "cached": 130,
   "failed": 0,
   "failRate": 0.0,
   "level": "fresh",
@@ -36,70 +36,77 @@
  },
  "signals": {
   "cold": 6,
-  "hs300": 3,
+  "hs300": 4,
   "list": [
    {
-    "code": "002233",
-    "name": "塔牌集团",
-    "refDate": "2026-12-25",
-    "refPrice": 7.66,
-    "dd": -6.01
+    "code": "300470",
+    "name": "中密控股",
+    "refDate": "2026-12-28",
+    "refPrice": 29.06,
+    "dd": -5.65
    },
    {
-    "code": "300320",
-    "name": "海达股份",
-    "refDate": "2026-12-25",
-    "refPrice": 9.7,
-    "dd": -9.35
+    "code": "301062",
+    "name": "上海艾录",
+    "refDate": "2026-12-28",
+    "refPrice": 7.57,
+    "dd": -7.68
    },
    {
-    "code": "600335",
-    "name": "国机汽车",
-    "refDate": "2026-12-25",
-    "refPrice": 5.59,
-    "dd": -6.21
+    "code": "600007",
+    "name": "中国国贸",
+    "refDate": "2026-12-28",
+    "refPrice": 21.49,
+    "dd": -6.12
    },
    {
-    "code": "600662",
-    "name": "外服控股",
-    "refDate": "2026-12-25",
-    "refPrice": 4.31,
-    "dd": -6.91
+    "code": "600125",
+    "name": "铁龙物流",
+    "refDate": "2026-12-28",
+    "refPrice": 5.43,
+    "dd": -4.4
    },
    {
-    "code": "601326",
-    "name": "秦港股份",
-    "refDate": "2026-12-25",
-    "refPrice": 3.58,
-    "dd": -6.28
+    "code": "603299",
+    "name": "苏盐井神",
+    "refDate": "2026-12-28",
+    "refPrice": 8.94,
+    "dd": -7.17
    },
    {
-    "code": "603755",
-    "name": "日辰股份",
-    "refDate": "2026-12-25",
-    "refPrice": 31.12,
-    "dd": -9.8
+    "code": "603719",
+    "name": "良品铺子",
+    "refDate": "2026-12-28",
+    "refPrice": 10.5,
+    "dd": -7.33
    },
    {
-    "code": "000651",
-    "name": "格力电器",
-    "refDate": "2026-12-25",
-    "refPrice": 39.58,
-    "dd": -6.83
+    "code": "600011",
+    "name": "华能国际",
+    "refDate": "2026-12-28",
+    "refPrice": 7.57,
+    "dd": -6.08
    },
    {
-    "code": "601808",
-    "name": "中海油服",
-    "refDate": "2026-12-25",
-    "refPrice": 12.67,
-    "dd": -9.05
+    "code": "600048",
+    "name": "保利发展",
+    "refDate": "2026-12-28",
+    "refPrice": 5.38,
+    "dd": -8.81
    },
    {
-    "code": "601985",
-    "name": "中国核电",
-    "refDate": "2026-12-25",
-    "refPrice": 9.73,
-    "dd": -3.28
+    "code": "600585",
+    "name": "海螺水泥",
+    "refDate": "2026-12-28",
+    "refPrice": 18.01,
+    "dd": -4.15
+   },
+   {
+    "code": "600795",
+    "name": "国电电力",
+    "refDate": "2026-12-28",
+    "refPrice": 5.42,
+    "dd": -4.91
    }
   ]
  },
@@ -114,7 +121,7 @@
    "refPrice": 11.92,
    "triggerPrice": 11.68,
    "expireDate": "2027-01-05",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "hs300"
   },
   {
@@ -124,7 +131,7 @@
    "refPrice": 39.58,
    "triggerPrice": 38.79,
    "expireDate": "2027-01-08",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -134,7 +141,7 @@
    "refPrice": 34.83,
    "triggerPrice": 34.13,
    "expireDate": "2027-01-05",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "hs300"
   },
   {
@@ -144,7 +151,7 @@
    "refPrice": 7.66,
    "triggerPrice": 7.51,
    "expireDate": "2027-01-08",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -154,7 +161,7 @@
    "refPrice": 40.56,
    "triggerPrice": 39.75,
    "expireDate": "2026-12-30",
-   "daysLeft": 3,
+   "daysLeft": 2,
    "channel": "cold"
   },
   {
@@ -164,18 +171,48 @@
    "refPrice": 4.65,
    "triggerPrice": 4.56,
    "expireDate": "2027-01-06",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "hs300"
   },
   {
-   "code": "300320",
-   "name": "海达股份",
-   "refDate": "2026-12-25",
-   "refPrice": 9.7,
-   "triggerPrice": 9.51,
-   "expireDate": "2027-01-08",
+   "code": "300470",
+   "name": "中密控股",
+   "refDate": "2026-12-28",
+   "refPrice": 29.06,
+   "triggerPrice": 28.48,
+   "expireDate": "2027-01-11",
    "daysLeft": 10,
    "channel": "cold"
+  },
+  {
+   "code": "301062",
+   "name": "上海艾录",
+   "refDate": "2026-12-28",
+   "refPrice": 7.57,
+   "triggerPrice": 7.42,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
+   "code": "600007",
+   "name": "中国国贸",
+   "refDate": "2026-12-28",
+   "refPrice": 21.49,
+   "triggerPrice": 21.06,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
+   "code": "600011",
+   "name": "华能国际",
+   "refDate": "2026-12-28",
+   "refPrice": 7.57,
+   "triggerPrice": 7.42,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
+   "channel": "hs300"
   },
   {
    "code": "600028",
@@ -184,37 +221,27 @@
    "refPrice": 5.67,
    "triggerPrice": 5.56,
    "expireDate": "2027-01-01",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "hs300"
   },
   {
-   "code": "600035",
-   "name": "楚天高速",
-   "refDate": "2026-12-14",
-   "refPrice": 3.72,
-   "triggerPrice": 3.65,
-   "expireDate": "2026-12-28",
-   "daysLeft": 1,
-   "channel": "cold"
-  },
-  {
-   "code": "600335",
-   "name": "国机汽车",
-   "refDate": "2026-12-25",
-   "refPrice": 5.59,
-   "triggerPrice": 5.48,
-   "expireDate": "2027-01-08",
+   "code": "600048",
+   "name": "保利发展",
+   "refDate": "2026-12-28",
+   "refPrice": 5.38,
+   "triggerPrice": 5.27,
+   "expireDate": "2027-01-11",
    "daysLeft": 10,
-   "channel": "cold"
+   "channel": "hs300"
   },
   {
-   "code": "600548",
-   "name": "深高速",
-   "refDate": "2026-12-14",
-   "refPrice": 8.56,
-   "triggerPrice": 8.39,
-   "expireDate": "2026-12-28",
-   "daysLeft": 1,
+   "code": "600125",
+   "name": "铁龙物流",
+   "refDate": "2026-12-28",
+   "refPrice": 5.43,
+   "triggerPrice": 5.32,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
    "channel": "cold"
   },
   {
@@ -224,18 +251,18 @@
    "refPrice": 22.94,
    "triggerPrice": 22.48,
    "expireDate": "2027-01-01",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "hs300"
   },
   {
-   "code": "600612",
-   "name": "老凤祥",
-   "refDate": "2026-12-23",
-   "refPrice": 33.76,
-   "triggerPrice": 33.08,
-   "expireDate": "2027-01-06",
-   "daysLeft": 8,
-   "channel": "cold"
+   "code": "600585",
+   "name": "海螺水泥",
+   "refDate": "2026-12-28",
+   "refPrice": 18.01,
+   "triggerPrice": 17.65,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
+   "channel": "hs300"
   },
   {
    "code": "600660",
@@ -244,7 +271,7 @@
    "refPrice": 57.86,
    "triggerPrice": 56.7,
    "expireDate": "2027-01-06",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "hs300"
   },
   {
@@ -254,18 +281,18 @@
    "refPrice": 4.31,
    "triggerPrice": 4.22,
    "expireDate": "2027-01-08",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
-   "code": "600729",
-   "name": "重百集团",
-   "refDate": "2026-12-23",
-   "refPrice": 20.16,
-   "triggerPrice": 19.76,
-   "expireDate": "2027-01-06",
-   "daysLeft": 8,
-   "channel": "cold"
+   "code": "600795",
+   "name": "国电电力",
+   "refDate": "2026-12-28",
+   "refPrice": 5.42,
+   "triggerPrice": 5.31,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
+   "channel": "hs300"
   },
   {
    "code": "600894",
@@ -274,7 +301,7 @@
    "refPrice": 7.63,
    "triggerPrice": 7.48,
    "expireDate": "2027-01-04",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
   },
   {
@@ -284,7 +311,7 @@
    "refPrice": 13.02,
    "triggerPrice": 12.76,
    "expireDate": "2027-01-04",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "cold"
   },
   {
@@ -294,7 +321,7 @@
    "refPrice": 3.66,
    "triggerPrice": 3.59,
    "expireDate": "2027-01-06",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
@@ -304,7 +331,7 @@
    "refPrice": 112.6,
    "triggerPrice": 110.35,
    "expireDate": "2027-01-04",
-   "daysLeft": 6,
+   "daysLeft": 5,
    "channel": "hs300"
   },
   {
@@ -314,7 +341,7 @@
    "refPrice": 7.42,
    "triggerPrice": 7.27,
    "expireDate": "2027-01-05",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "hs300"
   },
   {
@@ -324,7 +351,7 @@
    "refPrice": 3.58,
    "triggerPrice": 3.51,
    "expireDate": "2027-01-08",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "cold"
   },
   {
@@ -334,7 +361,7 @@
    "refPrice": 8.73,
    "triggerPrice": 8.56,
    "expireDate": "2027-01-05",
-   "daysLeft": 7,
+   "daysLeft": 6,
    "channel": "hs300"
   },
   {
@@ -344,7 +371,7 @@
    "refPrice": 5.72,
    "triggerPrice": 5.61,
    "expireDate": "2027-01-06",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "hs300"
   },
   {
@@ -354,7 +381,7 @@
    "refPrice": 12.67,
    "triggerPrice": 12.42,
    "expireDate": "2027-01-08",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -364,7 +391,7 @@
    "refPrice": 2.98,
    "triggerPrice": 2.92,
    "expireDate": "2027-01-06",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "hs300"
   },
   {
@@ -374,7 +401,7 @@
    "refPrice": 9.73,
    "triggerPrice": 9.54,
    "expireDate": "2027-01-08",
-   "daysLeft": 10,
+   "daysLeft": 9,
    "channel": "hs300"
   },
   {
@@ -384,7 +411,7 @@
    "refPrice": 9.24,
    "triggerPrice": 9.06,
    "expireDate": "2026-12-31",
-   "daysLeft": 4,
+   "daysLeft": 3,
    "channel": "hs300"
   },
   {
@@ -394,7 +421,7 @@
    "refPrice": 27.16,
    "triggerPrice": 26.62,
    "expireDate": "2026-12-30",
-   "daysLeft": 3,
+   "daysLeft": 2,
    "channel": "cold"
   },
   {
@@ -404,16 +431,26 @@
    "refPrice": 19.03,
    "triggerPrice": 18.65,
    "expireDate": "2027-01-06",
-   "daysLeft": 8,
+   "daysLeft": 7,
    "channel": "cold"
   },
   {
-   "code": "603755",
-   "name": "日辰股份",
-   "refDate": "2026-12-25",
-   "refPrice": 31.12,
-   "triggerPrice": 30.5,
-   "expireDate": "2027-01-08",
+   "code": "603299",
+   "name": "苏盐井神",
+   "refDate": "2026-12-28",
+   "refPrice": 8.94,
+   "triggerPrice": 8.76,
+   "expireDate": "2027-01-11",
+   "daysLeft": 10,
+   "channel": "cold"
+  },
+  {
+   "code": "603719",
+   "name": "良品铺子",
+   "refDate": "2026-12-28",
+   "refPrice": 10.5,
+   "triggerPrice": 10.29,
+   "expireDate": "2027-01-11",
    "daysLeft": 10,
    "channel": "cold"
   },
@@ -424,31 +461,25 @@
    "refPrice": 59.34,
    "triggerPrice": 58.15,
    "expireDate": "2027-01-01",
-   "daysLeft": 5,
+   "daysLeft": 4,
    "channel": "cold"
   }
  ],
  "closed": [],
  "notes": [
-  "600020 观察 10 日到期未回踩 → 作废",
-  "601228 观察 10 日到期未回踩 → 作废",
-  "003013 观察 10 日到期未回踩 → 作废",
-  "601800 观察 10 日到期未回踩 → 作废",
-  "002216 回踩触发但闸门【关】→ 机会作废",
-  "300453 回踩触发但闸门【关】→ 机会作废",
-  "002818 回踩触发但闸门【关】→ 机会作废",
-  "601019 回踩触发但闸门【关】→ 机会作废",
-  "002461 回踩触发但闸门【关】→ 机会作废",
-  "600694 回踩触发但闸门【关】→ 机会作废",
-  "300960 回踩触发但闸门【关】→ 机会作废",
-  "301097 回踩触发但闸门【关】→ 机会作废",
-  "600585 回踩触发但闸门【关】→ 机会作废"
+  "600035 观察 10 日到期未回踩 → 作废",
+  "600548 观察 10 日到期未回踩 → 作废",
+  "600612 回踩触发但闸门【关】→ 机会作废",
+  "600729 回踩触发但闸门【关】→ 机会作废",
+  "300320 回踩触发但闸门【关】→ 机会作废",
+  "600335 回踩触发但闸门【关】→ 机会作废",
+  "603755 回踩触发但闸门【关】→ 机会作废"
  ],
  "ledger": {
-  "asOf": "2026-12-25",
+  "asOf": "2026-12-28",
   "positions": 0,
   "pending": 0,
-  "watch": 32,
+  "watch": 35,
   "closed": 0
  }
 }
