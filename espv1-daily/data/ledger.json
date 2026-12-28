@@ -1,29 +1,31 @@
 {
  "schema": 1,
- "asOf": "2026-12-25",
- "positions": [],
- "pending": [
+ "asOf": "2026-12-28",
+ "positions": [
   {
    "code": "600058",
    "name": "五矿发展",
-   "signalDate": "2026-12-25",
    "buyDate": "2026-12-28",
-   "limitUp": 8.36,
-   "prevClose": 7.6,
-   "amtRatio": 6.6368,
-   "amount": 171465364
+   "buyPrice": 8.36,
+   "cost": 8.36,
+   "shares": 58200,
+   "highWater": 8.72,
+   "signalDate": "2026-12-25",
+   "auto": true
   },
   {
    "code": "002882",
    "name": "金龙羽",
-   "signalDate": "2026-12-25",
    "buyDate": "2026-12-28",
-   "limitUp": 21.02,
-   "prevClose": 19.11,
-   "amtRatio": 3.6404,
-   "amount": 351058005
+   "buyPrice": 21.17,
+   "cost": 21.17,
+   "shares": 22900,
+   "highWater": 22.18,
+   "signalDate": "2026-12-25",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",
