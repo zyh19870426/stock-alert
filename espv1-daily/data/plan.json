@@ -1,10 +1,10 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-29T15:56:11+08:00",
- "elapsedSec": 711.1,
- "dataDate": "2026-12-28",
- "targetDate": "2026-12-29",
+ "generatedAt": "2026-12-29T19:27:36+08:00",
+ "elapsedSec": 1491.5,
+ "dataDate": "2026-12-29",
+ "targetDate": "2026-12-30",
  "today": "2026-12-29",
  "independence": {
   "kline": "sina",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-29 08:20:00",
+  "bjNow": "2026-12-29 19:27:35",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4606,
+  "fresh": 4602,
   "fromCache": 0,
-  "failed": 0,
+  "failed": 4,
   "poolTotal": 4606,
-  "failRate": 0.0,
-  "level": "ok"
+  "failRate": 0.00087,
+  "level": "warn"
  },
  "params": {
   "stopLossPct": 20,
@@ -42,70 +42,83 @@
   "allocMode": "dynamic"
  },
  "gate": {
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "paused": false,
-  "zbMa": 0.4341297764251407,
-  "premLag": -0.02790126695142305,
+  "zbMa": 0.42143136372672785,
+  "premLag": -0.031103510132429846,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
-  "consecNow": 4,
+  "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.42857142857142855,
-  "boardCount": 52,
-  "regToday": 0.22580645161290322,
+  "zbRateToday": 0.35353535353535354,
+  "boardCount": 69,
+  "regToday": 0.15384615384615385,
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [],
- "positions": [
+ "candidates": [
   {
-   "code": "002882",
-   "sym": "sz002882",
-   "name": "金龙羽",
-   "shares": 22900,
-   "cost": 21.17,
-   "costC": 2117,
-   "highWater": 22.18,
-   "highWaterC": 2218,
-   "entryDate": "2026-12-28",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 16.94,
-   "stopC": 1694,
-   "trail": 17.74,
-   "trailC": 1774,
+   "code": "002593",
+   "sym": "sz002593",
+   "name": "日上集团",
+   "amtRatio": 4.3315,
+   "amount": 185735178,
+   "amountYi": 1.86,
+   "lbc": 1,
+   "close": 3.91,
+   "prevClose": 3.55,
+   "limitUp": 3.91,
+   "limitDown": 3.2,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   },
   {
-   "code": "600058",
-   "sym": "sh600058",
-   "name": "五矿发展",
-   "shares": 58200,
-   "cost": 8.36,
-   "costC": 836,
-   "highWater": 8.72,
-   "highWaterC": 872,
-   "entryDate": "2026-12-28",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 6.69,
-   "stopC": 669,
-   "trail": 6.98,
-   "trailC": 698,
+   "code": "603897",
+   "sym": "sh603897",
+   "name": "长城科技",
+   "amtRatio": 2.8724,
+   "amount": 364278290,
+   "amountYi": 3.64,
+   "lbc": 1,
+   "close": 26.65,
+   "prevClose": 24.23,
+   "limitUp": 26.65,
+   "limitDown": 21.81,
    "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
   }
  ],
+ "positions": [],
  "ledger": {
-  "asOf": "2026-12-28",
-  "pending": [],
+  "asOf": "2026-12-29",
+  "pending": [
+   {
+    "code": "002593",
+    "name": "日上集团",
+    "signalDate": "2026-12-29",
+    "buyDate": "2026-12-30",
+    "limitUp": 3.91,
+    "prevClose": 3.55,
+    "amtRatio": 4.3315,
+    "amount": 185735178
+   },
+   {
+    "code": "603897",
+    "name": "长城科技",
+    "signalDate": "2026-12-29",
+    "buyDate": "2026-12-30",
+    "limitUp": 26.65,
+    "prevClose": 24.23,
+    "amtRatio": 2.8724,
+    "amount": 364278290
+   }
+  ],
   "closed": [
    {
     "code": "600983",
@@ -288,15 +301,44 @@
     "shares": 104800,
     "pnlAmt": -8384.0,
     "auto": true
+   },
+   {
+    "code": "600058",
+    "name": "五矿发展",
+    "buyDate": "2026-12-28",
+    "sellDate": "2026-12-29",
+    "buyPrice": 8.36,
+    "sellPrice": 8.25,
+    "reason": "断板",
+    "pnlPct": -1.32,
+    "heldDays": 1,
+    "shares": 58200,
+    "pnlAmt": -6402.0,
+    "auto": true
+   },
+   {
+    "code": "002882",
+    "name": "金龙羽",
+    "buyDate": "2026-12-28",
+    "sellDate": "2026-12-29",
+    "buyPrice": 21.17,
+    "sellPrice": 21.0,
+    "reason": "断板",
+    "pnlPct": -0.8,
+    "heldDays": 1,
+    "shares": 22900,
+    "pnlAmt": -3893.0,
+    "auto": true
    }
   ],
   "events": [
-   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
+   "卖出 600058 五矿发展：2026-12-29 8.25（断板，-1.32%，持有1日）",
+   "卖出 002882 金龙羽：2026-12-29 21.00（断板，-0.80%，持有1日）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "allocMode": "dynamic-compound",
   "initCash": 860000.0,
-  "availCash": 2201.0,
+  "availCash": 963251.0,
   "budget": "可用资金 ÷ 待买只数（动态复利；容量限额除外全额买入）"
  },
  "qmtCompare": {
@@ -307,7 +349,8 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "闸门已连续命中 4 个交易日（需 5 日才停手）",
+  "日线缺 4 只（停牌/退市/新股），不影响闸门主样本",
+  "取数异常：0 只退回旧缓存、4 只完全失败（共占 0.1%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
@@ -316,15 +359,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2026-12-29T15:56:11+08:00",
-  "date": "2026-12-29",
-  "targetDate": "2026-12-29",
-  "clearedCodes": [
-   "603026",
-   "603826"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }

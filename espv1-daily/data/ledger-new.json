@@ -1,27 +1,27 @@
 {
  "schema": 1,
- "asOf": "2026-12-25",
+ "asOf": "2026-12-29",
  "positions": [],
  "pending": [
   {
-   "code": "600058",
-   "name": "五矿发展",
-   "signalDate": "2026-12-25",
-   "buyDate": "2026-12-28",
-   "limitUp": 8.36,
-   "prevClose": 7.6,
-   "amtRatio": 6.6368,
-   "amount": 171465364
+   "code": "002593",
+   "name": "日上集团",
+   "signalDate": "2026-12-29",
+   "buyDate": "2026-12-30",
+   "limitUp": 3.91,
+   "prevClose": 3.55,
+   "amtRatio": 4.3315,
+   "amount": 185735178
   },
   {
-   "code": "002882",
-   "name": "金龙羽",
-   "signalDate": "2026-12-25",
-   "buyDate": "2026-12-28",
-   "limitUp": 21.02,
-   "prevClose": 19.11,
-   "amtRatio": 3.6404,
-   "amount": 351058005
+   "code": "603897",
+   "name": "长城科技",
+   "signalDate": "2026-12-29",
+   "buyDate": "2026-12-30",
+   "limitUp": 26.65,
+   "prevClose": 24.23,
+   "amtRatio": 2.8724,
+   "amount": 364278290
   }
  ],
  "closed": [
@@ -205,6 +205,34 @@
    "heldDays": 1,
    "shares": 104800,
    "pnlAmt": -8384.0,
+   "auto": true
+  },
+  {
+   "code": "600058",
+   "name": "五矿发展",
+   "buyDate": "2026-12-28",
+   "sellDate": "2026-12-29",
+   "buyPrice": 8.36,
+   "sellPrice": 8.25,
+   "reason": "断板",
+   "pnlPct": -1.32,
+   "heldDays": 1,
+   "shares": 58200,
+   "pnlAmt": -6402.0,
+   "auto": true
+  },
+  {
+   "code": "002882",
+   "name": "金龙羽",
+   "buyDate": "2026-12-28",
+   "sellDate": "2026-12-29",
+   "buyPrice": 21.17,
+   "sellPrice": 21.0,
+   "reason": "断板",
+   "pnlPct": -0.8,
+   "heldDays": 1,
+   "shares": 22900,
+   "pnlAmt": -3893.0,
    "auto": true
   }
  ]
