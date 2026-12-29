@@ -1,0 +1,189 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-29T19:32:02+08:00",
+ "source": "ledger-new.json",
+ "asOf": "2026-12-29",
+ "rule": "10:30 cont H7 D1（冲高回落卖出：日内最高涨幅≥7% 且 现价≤最高×99%）",
+ "live": {
+  "n": 15,
+  "win": 7,
+  "loss": 8,
+  "winRate": 46.67,
+  "avgPct": 1.682,
+  "medPct": -0.72,
+  "avgWinPct": 6.65,
+  "avgLossPct": -2.67,
+  "profitFactor": 2.182,
+  "sumPct": 25.23,
+  "avgHold": 1.0,
+  "curLoseStreak": 5,
+  "maxLoseStreak": 5,
+  "reasonMix": {
+   "断板": 15
+  },
+  "firstDate": "2026-12-08",
+  "lastSell": "2026-12-29"
+ },
+ "refs": {
+  "bt5": {
+   "label": "回测 2020-01-02~2026-10-21（424.76x）",
+   "n": 1290,
+   "winRate": 47.52,
+   "avgPct": 1.38,
+   "medPct": -0.385,
+   "sdPct": 10.132,
+   "avgWinPct": 7.63,
+   "avgLossPct": -4.28,
+   "profitFactor": 1.615,
+   "avgHold": 1.11,
+   "maxLoseStreak": 12,
+   "tagMix": {
+    "break": 79.7,
+    "pull": 18.6,
+    "stop": 0.5,
+    "trail": 1.2
+   }
+  },
+  "bt6": {
+   "label": "六年版 2021-01-04~2026-12-23（145.07x）",
+   "n": 1143,
+   "winRate": 46.81,
+   "avgPct": 1.024,
+   "medPct": -0.43,
+   "sdPct": 9.211,
+   "avgWinPct": 7.21,
+   "avgLossPct": -4.42,
+   "profitFactor": 1.436,
+   "avgHold": 1.11,
+   "maxLoseStreak": 10,
+   "tagMix": {
+    "break": 80.6,
+    "pull": 17.3,
+    "trail": 1.4,
+    "stop": 0.7
+   }
+  }
+ },
+ "ref": {
+  "label": "回测 2020-01-02~2026-10-21（424.76x）",
+  "n": 1290,
+  "winRate": 47.52,
+  "avgPct": 1.38,
+  "medPct": -0.385,
+  "sdPct": 10.132,
+  "avgWinPct": 7.63,
+  "avgLossPct": -4.28,
+  "profitFactor": 1.615,
+  "avgHold": 1.11,
+  "maxLoseStreak": 12,
+  "streakLenHist": {
+   "1": 150,
+   "2": 64,
+   "3": 42,
+   "4": 24,
+   "5": 11,
+   "6": 12,
+   "7": 4,
+   "10": 1,
+   "12": 1
+  },
+  "streakGe3": 95,
+  "streakGe5": 29,
+  "tagMix": {
+   "break": 79.7,
+   "pull": 18.6,
+   "stop": 0.5,
+   "trail": 1.2
+  },
+  "byYear": {
+   "2020": {
+    "n": 196,
+    "winRate": 47.96,
+    "avgPct": 1.386
+   },
+   "2021": {
+    "n": 224,
+    "winRate": 48.66,
+    "avgPct": 0.725
+   },
+   "2022": {
+    "n": 190,
+    "winRate": 48.42,
+    "avgPct": 1.943
+   },
+   "2023": {
+    "n": 171,
+    "winRate": 43.27,
+    "avgPct": 1.243
+   },
+   "2024": {
+    "n": 134,
+    "winRate": 47.76,
+    "avgPct": 0.735
+   },
+   "2025": {
+    "n": 205,
+    "winRate": 44.88,
+    "avgPct": 1.758
+   },
+   "2026": {
+    "n": 170,
+    "winRate": 51.76,
+    "avgPct": 1.8
+   }
+  },
+  "key": "bt5"
+ },
+ "dev": {
+  "bt5": {
+   "zWin": -0.07,
+   "zAvg": 0.12,
+   "pWin": 0.947,
+   "pAvg": 0.908,
+   "bandWin": [
+    22.2,
+    72.8
+   ],
+   "bandAvg": [
+    -3.75,
+    6.51
+   ],
+   "seWinPp": 12.89,
+   "seAvgPp": 2.62
+  },
+  "bt6": {
+   "zWin": -0.01,
+   "zAvg": 0.28,
+   "pWin": 0.991,
+   "pAvg": 0.782,
+   "bandWin": [
+    21.6,
+    72.1
+   ],
+   "bandAvg": [
+    -3.64,
+    5.69
+   ],
+   "seWinPp": 12.88,
+   "seAvgPp": 2.38
+  }
+ },
+ "verdict": {
+  "code": "ok",
+  "label": "贴合",
+  "text": "贴合回测：已结清 15 笔，胜率 46.7%（回测 47.5% ± 25.3pp），单笔均 +1.68%（回测 +1.38% ± 5.14%）→ z=-0.07 / 0.12（|z|<1 贴合、1~2 观察、≥2 偏离）。"
+ },
+ "streak": {
+  "cur": 5,
+  "max": 12,
+  "ge3": 95,
+  "ge5": 29,
+  "over": false,
+  "text": "当前连亏 5 笔；回测 7 年最长 12 连亏，3 连亏出现过 95 次、5 连亏 29 次（共 1290 笔） → 属回测正常范围"
+ },
+ "notes": [
+  "实盘口径 = 本页账本（ledger-new.json）已结清记录；不含未平仓浮动，不含费用（价差口径）。",
+  "回测口径 = 同一规则 10:30 冲高回落 7%/1%（2020-01-02~2026-10-21，1290 笔，含费用）。",
+  "样本 <20 笔时统计力很弱：95% 波动带内随便波动都属正常，不能凭连亏判定策略失效。"
+ ]
+}
