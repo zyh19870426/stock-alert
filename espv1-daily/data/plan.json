@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-29T08:20:01+08:00",
+ "generatedAt": "2026-12-29T15:56:11+08:00",
  "elapsedSec": 711.1,
  "dataDate": "2026-12-28",
  "targetDate": "2026-12-29",
@@ -58,42 +58,7 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "603026",
-   "sym": "sh603026",
-   "name": "石大胜华",
-   "amtRatio": 3.6777,
-   "amount": 504919077,
-   "amountYi": 5.05,
-   "lbc": 1,
-   "close": 44.98,
-   "prevClose": 40.89,
-   "limitUp": 44.98,
-   "limitDown": 36.8,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "603826",
-   "sym": "sh603826",
-   "name": "坤彩科技",
-   "amtRatio": 3.5978,
-   "amount": 198288134,
-   "amountYi": 1.98,
-   "lbc": 1,
-   "close": 11.51,
-   "prevClose": 10.46,
-   "limitUp": 11.51,
-   "limitDown": 9.41,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [
   {
    "code": "002882",
@@ -351,5 +316,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2026-12-29T15:56:11+08:00",
+  "date": "2026-12-29",
+  "targetDate": "2026-12-29",
+  "clearedCodes": [
+   "603026",
+   "603826"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
