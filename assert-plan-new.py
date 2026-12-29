@@ -86,7 +86,7 @@ for p in (j.get("positions") or []):
     if (p.get("heldDays") if p.get("heldDays") is not None else -1) < 0:
         print("::error::持仓 %s heldDays 为负" % p.get("code"))
         ok = False
-# 5m 数据健康：有持仓时必须逐一有结论（ok 或 missing）
+# 5m 数据健康：T+1 持仓（entryDate < dataDate）必须逐一有结论（ok 或 missing）
 ph = j.get("pullHealth")
 if not isinstance(ph, dict):
     print("::error::缺少 pullHealth 字段")
@@ -95,14 +95,26 @@ else:
     if ph.get("dataDay") != j.get("dataDate"):
         print("::error::pullHealth.dataDay 与 dataDate 不一致")
         ok = False
-    held = {p.get("code") for p in (j.get("positions") or [])}
-    seen = set(ph.get("ok") or []) | set((ph.get("missing") or {}).keys())
-    miss_held = held - seen
-    if miss_held:
-        print("::error::持仓缺少 5m 判定记录（pullHealth 未覆盖）：%s" % ",".join(sorted(miss_held)))
+    need_held = {p.get("code") for p in (j.get("positions") or [])
+                 if p.get("code") and str(p.get("entryDate") or "") < str(j.get("dataDate") or "")}
+    need = set(ph.get("need") or [])
+    ok_codes = set(ph.get("ok") or [])
+    miss_map = ph.get("missing") or {}
+    if need != need_held:
+        print("::error::pullHealth.need 与 T+1 持仓不一致（need=%s 应=%s）"
+              % (",".join(sorted(need)), ",".join(sorted(need_held))))
         ok = False
-    if ph.get("missing"):
-        print("::warning::5m 数据缺失（当日不触发冲高回落）：%s" % json.dumps(ph.get("missing"), ensure_ascii=False))
+    unseen = need_held - (ok_codes | set(miss_map.keys()))
+    if unseen:
+        print("::error::T+1 持仓缺少 5m 判定记录（pullHealth 未覆盖）：%s" % ",".join(sorted(unseen)))
+        ok = False
+    both = ok_codes & set(miss_map.keys())
+    if both:
+        print("::error::同一持仓同时出现在 ok 与 missing：%s" % ",".join(sorted(both)))
+        ok = False
+    if miss_map:
+        print("::warning::5m 数据缺失（当日不触发冲高回落，已按原规则降级）：%s"
+              % json.dumps(miss_map, ensure_ascii=False))
 if not h.get("poolTotal") or h.get("poolTotal") < 4000:
     print("::error::股票池不完整 poolTotal=%s" % h.get("poolTotal"))
     ok = False

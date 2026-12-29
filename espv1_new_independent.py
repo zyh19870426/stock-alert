@@ -555,7 +555,9 @@ def main():
 
     # ---------- 新账本滚动（含冲高回落卖出） ----------
     led = load_ledger_new()
-    pos_codes = [p.get("code") for p in (led.get("positions") or []) if p.get("code")]
+    # 5m 冲高回落判定只针对 T+1 持仓（buyDate < 今日）；当日新买入的 entryDate==今日 不参与
+    pos_codes = [p.get("code") for p in (led.get("positions") or [])
+                 if p.get("code") and str(p.get("buyDate") or p.get("entryDate") or "") < today_str]
     m5map, m5miss = {}, {}
     if pos_codes:
         m5map, m5miss = build_m5map(pos_codes, today_str, stocks, dates, N)
@@ -641,9 +643,9 @@ def main():
     plan["caliber"] = cal
     plan["pullHealth"] = {
         "dataDay": today_str,
-        "positions": pos_codes,
+        "need": sorted(pos_codes),     # 当日需做冲高回落判定的持仓（T+1 起；当日新买入不判）
         "ok": sorted(m5map.keys()),
-        "missing": m5miss,
+        "missing": m5miss,            # 缺失时显式记录：当日不触发冲高回落（非静默）
     }
 
     # 护栏（与 E.main 同规则）：无候选且只是窗口未到 => 不覆盖已有含候选的新清单
