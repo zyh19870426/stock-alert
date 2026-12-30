@@ -1,29 +1,31 @@
 {
  "schema": 1,
- "asOf": "2026-12-29",
- "positions": [],
- "pending": [
+ "asOf": "2026-12-30",
+ "positions": [
   {
    "code": "002593",
    "name": "日上集团",
-   "signalDate": "2026-12-29",
    "buyDate": "2026-12-30",
-   "limitUp": 3.91,
-   "prevClose": 3.55,
-   "amtRatio": 4.3315,
-   "amount": 185735178
+   "buyPrice": 4.11,
+   "cost": 4.11,
+   "shares": 117100,
+   "highWater": 4.23,
+   "signalDate": "2026-12-29",
+   "auto": true
   },
   {
    "code": "603897",
    "name": "长城科技",
-   "signalDate": "2026-12-29",
    "buyDate": "2026-12-30",
-   "limitUp": 26.65,
-   "prevClose": 24.23,
-   "amtRatio": 2.8724,
-   "amount": 364278290
+   "buyPrice": 27.1,
+   "cost": 27.1,
+   "shares": 17700,
+   "highWater": 27.35,
+   "signalDate": "2026-12-29",
+   "auto": true
   }
  ],
+ "pending": [],
  "closed": [
   {
    "code": "600983",
