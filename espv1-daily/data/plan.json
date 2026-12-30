@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-30T15:42:17+08:00",
- "elapsedSec": 1491.5,
- "dataDate": "2026-12-29",
- "targetDate": "2026-12-30",
- "today": "2026-12-29",
+ "generatedAt": "2026-12-30T20:12:36+08:00",
+ "elapsedSec": 767.7,
+ "dataDate": "2026-12-30",
+ "targetDate": "2026-12-31",
+ "today": "2026-12-30",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,18 +14,18 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-29 19:27:35",
+  "bjNow": "2026-12-30 20:12:35",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4602,
+  "fresh": 4605,
   "fromCache": 0,
-  "failed": 4,
+  "failed": 1,
   "poolTotal": 4606,
-  "failRate": 0.00087,
+  "failRate": 0.00022,
   "level": "warn"
  },
  "params": {
@@ -42,48 +42,105 @@
   "allocMode": "dynamic"
  },
  "gate": {
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "paused": false,
-  "zbMa": 0.42143136372672785,
-  "premLag": -0.031103510132429846,
+  "zbMa": 0.4191447783608743,
+  "premLag": -0.04246168116713438,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.35353535353535354,
-  "boardCount": 69,
-  "regToday": 0.15384615384615385,
+  "zbRateToday": 0.4146341463414634,
+  "boardCount": 52,
+  "regToday": 0.15942028985507245,
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [],
- "positions": [],
+ "candidates": [
+  {
+   "code": "000151",
+   "sym": "sz000151",
+   "name": "中成股份",
+   "amtRatio": 7.7023,
+   "amount": 265211545,
+   "amountYi": 2.65,
+   "lbc": 1,
+   "close": 9.13,
+   "prevClose": 8.3,
+   "limitUp": 9.13,
+   "limitDown": 7.47,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  },
+  {
+   "code": "601106",
+   "sym": "sh601106",
+   "name": "中国一重",
+   "amtRatio": 5.7223,
+   "amount": 531555553,
+   "amountYi": 5.32,
+   "lbc": 1,
+   "close": 2.87,
+   "prevClose": 2.61,
+   "limitUp": 2.87,
+   "limitDown": 2.35,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  }
+ ],
+ "positions": [
+  {
+   "code": "002593",
+   "sym": "sz002593",
+   "name": "日上集团",
+   "shares": 117100,
+   "cost": 4.11,
+   "costC": 411,
+   "highWater": 4.23,
+   "highWaterC": 423,
+   "entryDate": "2026-12-30",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 3.29,
+   "stopC": 329,
+   "trail": 3.38,
+   "trailC": 338,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  },
+  {
+   "code": "603897",
+   "sym": "sh603897",
+   "name": "长城科技",
+   "shares": 17700,
+   "cost": 27.1,
+   "costC": 2710,
+   "highWater": 27.35,
+   "highWaterC": 2735,
+   "entryDate": "2026-12-30",
+   "heldDays": 1,
+   "sellable": true,
+   "stop": 21.68,
+   "stopC": 2168,
+   "trail": 21.88,
+   "trailC": 2188,
+   "limitPct": 10.0,
+   "maxHoldDays": 20,
+   "overdue": false,
+   "source": "ledger"
+  }
+ ],
  "ledger": {
-  "asOf": "2026-12-29",
-  "pending": [
-   {
-    "code": "002593",
-    "name": "日上集团",
-    "signalDate": "2026-12-29",
-    "buyDate": "2026-12-30",
-    "limitUp": 3.91,
-    "prevClose": 3.55,
-    "amtRatio": 4.3315,
-    "amount": 185735178
-   },
-   {
-    "code": "603897",
-    "name": "长城科技",
-    "signalDate": "2026-12-29",
-    "buyDate": "2026-12-30",
-    "limitUp": 26.65,
-    "prevClose": 24.23,
-    "amtRatio": 2.8724,
-    "amount": 364278290
-   }
-  ],
+  "asOf": "2026-12-30",
+  "pending": [],
   "closed": [
    {
     "code": "600983",
@@ -297,13 +354,14 @@
    }
   ],
   "events": [
-   "卖出 600058 五矿发展：2026-12-29 8.25（断板，-1.32%，持有1日）",
-   "卖出 002882 金龙羽：2026-12-29 21.00（断板，-0.80%，持有1日）"
+   "买入 002593 日上集团：2026-12-30 开盘 4.11 × 117100股（预算 481625.50，占 100.00%）",
+   "买入 603897 长城科技：2026-12-30 开盘 27.10 × 17700股（预算 481625.50，占 100.00%）",
+   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "allocMode": "dynamic-compound",
   "initCash": 860000.0,
-  "availCash": 963251.0,
+  "availCash": 2300.0,
   "budget": "可用资金 ÷ 待买只数（动态复利；容量限额除外全额买入）"
  },
  "qmtCompare": {
@@ -314,8 +372,8 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "日线缺 4 只（停牌/退市/新股），不影响闸门主样本",
-  "取数异常：0 只退回旧缓存、4 只完全失败（共占 0.1%）",
+  "日线缺 1 只（停牌/退市/新股），不影响闸门主样本",
+  "取数异常：0 只退回旧缓存、1 只完全失败（共占 0.0%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
@@ -324,15 +382,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2026-12-30T15:42:17+08:00",
-  "date": "2026-12-30",
-  "targetDate": "2026-12-30",
-  "clearedCodes": [
-   "002593",
-   "603897"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
