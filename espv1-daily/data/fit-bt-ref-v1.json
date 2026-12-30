@@ -1,0 +1,130 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-30T11:23:14+08:00",
+ "rule": "ESP-V1 原规则：断板卖出（无冲高回落卖出）",
+ "refs": {
+  "bt5": {
+   "label": "回测 2022-01-04~2026-12-23（17.07x）",
+   "n": 913,
+   "winRate": 46.22,
+   "avgPct": 0.826,
+   "medPct": -0.479,
+   "sdPct": 9.072,
+   "avgWinPct": 6.82,
+   "avgLossPct": -4.33,
+   "profitFactor": 1.355,
+   "avgHold": 1.18,
+   "maxLoseStreak": 11,
+   "streakLenHist": {
+    "1": 98,
+    "2": 42,
+    "3": 31,
+    "4": 18,
+    "5": 8,
+    "6": 12,
+    "7": 3,
+    "11": 1
+   },
+   "streakGe3": 73,
+   "streakGe5": 24,
+   "tagMix": {
+    "break": 97.5,
+    "stop": 0.7,
+    "trail": 1.9
+   },
+   "byYear": {
+    "2022": {
+     "n": 183,
+     "winRate": 45.9,
+     "avgPct": 1.71
+    },
+    "2023": {
+     "n": 171,
+     "winRate": 44.44,
+     "avgPct": 0.284
+    },
+    "2024": {
+     "n": 159,
+     "winRate": 44.65,
+     "avgPct": -0.438
+    },
+    "2025": {
+     "n": 203,
+     "winRate": 44.83,
+     "avgPct": 0.9
+    },
+    "2026": {
+     "n": 197,
+     "winRate": 50.76,
+     "avgPct": 1.421
+    }
+   },
+   "key": "bt5"
+  },
+  "bt6": {
+   "label": "六年版 2021-01-04~2026-12-23（34.75x）",
+   "n": 1128,
+   "winRate": 46.37,
+   "avgPct": 0.824,
+   "medPct": -0.442,
+   "sdPct": 9.524,
+   "avgWinPct": 6.77,
+   "avgLossPct": -4.32,
+   "profitFactor": 1.356,
+   "avgHold": 1.16,
+   "maxLoseStreak": 11,
+   "streakLenHist": {
+    "1": 123,
+    "2": 50,
+    "3": 40,
+    "4": 21,
+    "5": 9,
+    "6": 14,
+    "7": 3,
+    "8": 1,
+    "9": 1,
+    "11": 1
+   },
+   "streakGe3": 90,
+   "streakGe5": 29,
+   "tagMix": {
+    "break": 97.8,
+    "trail": 1.7,
+    "stop": 0.5
+   },
+   "byYear": {
+    "2021": {
+     "n": 214,
+     "winRate": 46.26,
+     "avgPct": 0.145
+    },
+    "2022": {
+     "n": 184,
+     "winRate": 46.74,
+     "avgPct": 2.481
+    },
+    "2023": {
+     "n": 171,
+     "winRate": 44.44,
+     "avgPct": 0.284
+    },
+    "2024": {
+     "n": 159,
+     "winRate": 44.65,
+     "avgPct": -0.438
+    },
+    "2025": {
+     "n": 203,
+     "winRate": 44.83,
+     "avgPct": 0.9
+    },
+    "2026": {
+     "n": 197,
+     "winRate": 50.76,
+     "avgPct": 1.421
+    }
+   },
+   "key": "bt6"
+  }
+ }
+}

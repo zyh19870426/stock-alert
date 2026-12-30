@@ -7,7 +7,14 @@
 import json, io, sys, statistics as st, collections, time
 
 sys.stdout.reconfigure(encoding="utf-8")
-P5, P6, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+import argparse
+_ap = argparse.ArgumentParser()
+_ap.add_argument("p5"); _ap.add_argument("p6"); _ap.add_argument("out")
+_ap.add_argument("--rule", default="10:30 cont H7 D1（冲高回落卖出：日内最高涨幅≥7% 且 现价≤最高×99%）")
+_ap.add_argument("--label5", default="回测 2020-01-02~2026-10-21（424.76x）")
+_ap.add_argument("--label6", default="六年版 2021-01-04~2026-12-23（145.07x）")
+_a = _ap.parse_args()
+P5, P6, OUT = _a.p5, _a.p6, _a.out
 
 
 def streaks(seq):
@@ -60,10 +67,10 @@ d6 = json.load(io.open(P6, encoding="utf-8"))
 out = {
     "schema": 1,
     "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S+08:00"),
-    "rule": "10:30 cont H7 D1（冲高回落卖出：日内最高涨幅≥7% 且 现价≤最高×99%）",
+    "rule": _a.rule,
     "refs": {
-        "bt5": dict(stats(d5["trades"], "回测 2020-01-02~2026-10-21（424.76x）"), key="bt5"),
-        "bt6": dict(stats(d6["trades"], "六年版 2021-01-04~2026-12-23（145.07x）"), key="bt6"),
+        "bt5": dict(stats(d5["trades"], _a.label5), key="bt5"),
+        "bt6": dict(stats(d6["trades"], _a.label6), key="bt6"),
     },
 }
 json.dump(out, io.open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
