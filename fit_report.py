@@ -94,7 +94,7 @@ def build(ledger, ref, source_name="ledger-new.json"):
     if n == 0:
         verdict = {"code": "collect", "label": "样本累计中", "text": "已结清 0 笔，暂无法比对回测。"}
         streak = {"cur": 0, "max": bt5["maxLoseStreak"], "ge3": bt5["streakGe3"], "ge5": bt5["streakGe5"],
-                  "text": "回测 7 年最长 %d 连亏（3 连亏 %d 次、5 连亏 %d 次）" % (
+                  "text": "回测历史最长 %d 连亏（3 连亏 %d 次、5 连亏 %d 次）" % (
                       bt5["maxLoseStreak"], bt5["streakGe3"], bt5["streakGe5"])}
     else:
         m = max(abs(ds5["zWin"]), abs(ds5["zAvg"]))
@@ -117,7 +117,7 @@ def build(ledger, ref, source_name="ledger-new.json"):
         verdict = {"code": code, "label": label, "text": verdict_text}
         cur = live["curLoseStreak"]
         over = cur > bt5["maxLoseStreak"]
-        st_txt = "当前连亏 %d 笔；回测 7 年最长 %d 连亏，3 连亏出现过 %d 次、5 连亏 %d 次（共 %d 笔）" % (
+        st_txt = "当前连亏 %d 笔；回测历史最长 %d 连亏，3 连亏出现过 %d 次、5 连亏 %d 次（共 %d 笔）" % (
             cur, bt5["maxLoseStreak"], bt5["streakGe3"], bt5["streakGe5"], bt5["n"])
         if cur >= 1:
             st_txt += " → " + ("已超过回测历史最长连亏，值得核查" if over else "属回测正常范围")
@@ -145,7 +145,7 @@ def build(ledger, ref, source_name="ledger-new.json"):
         "streak": streak,
         "notes": [
             "实盘口径 = 本页账本（%s）已结清记录；不含未平仓浮动，不含费用（价差口径）。" % source_name,
-            "回测口径 = 同一规则 10:30 冲高回落 7%/1%（2020-01-02~2026-10-21，1290 笔，含费用）。",
+            ref.get("caliber") or "回测口径 = 同一规则 10:30 冲高回落 7%/1%（2020-01-02~2026-10-21，1290 笔，含费用）。",
             "样本 <20 笔时统计力很弱：95% 波动带内随便波动都属正常，不能凭连亏判定策略失效。",
         ],
     }

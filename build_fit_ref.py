@@ -13,6 +13,7 @@ _ap.add_argument("p5"); _ap.add_argument("p6"); _ap.add_argument("out")
 _ap.add_argument("--rule", default="10:30 cont H7 D1（冲高回落卖出：日内最高涨幅≥7% 且 现价≤最高×99%）")
 _ap.add_argument("--label5", default="回测 2020-01-02~2026-10-21（424.76x）")
 _ap.add_argument("--label6", default="六年版 2021-01-04~2026-12-23（145.07x）")
+_ap.add_argument("--caliber", default="")
 _a = _ap.parse_args()
 P5, P6, OUT = _a.p5, _a.p6, _a.out
 
@@ -73,6 +74,7 @@ out = {
         "bt6": dict(stats(d6["trades"], _a.label6), key="bt6"),
     },
 }
+if _a.caliber: out["caliber"] = _a.caliber
 json.dump(out, io.open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("saved", OUT)
 for k, v in out["refs"].items():
