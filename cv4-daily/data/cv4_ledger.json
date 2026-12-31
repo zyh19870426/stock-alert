@@ -1,15 +1,7 @@
 {
  "version": "1.0",
- "asOf": "2026-12-30",
+ "asOf": "2026-12-31",
  "watch": {
-  "601998": {
-   "name": "中信银行",
-   "refDate": "2026-12-17",
-   "trigDate": "2026-12-17",
-   "refPrice": 9.24,
-   "expireDate": "2026-12-31",
-   "channel": "hs300"
-  },
   "605098": {
    "name": "行动教育",
    "refDate": "2026-12-18",
@@ -274,14 +266,6 @@
    "expireDate": "2027-01-13",
    "channel": "hs300"
   },
-  "600886": {
-   "name": "国投电力",
-   "refDate": "2026-12-30",
-   "trigDate": "2026-12-30",
-   "refPrice": 16.03,
-   "expireDate": "2027-01-13",
-   "channel": "hs300"
-  },
   "601006": {
    "name": "大秦铁路",
    "refDate": "2026-12-30",
@@ -304,6 +288,46 @@
    "trigDate": "2026-12-30",
    "refPrice": 4.47,
    "expireDate": "2027-01-13",
+   "channel": "hs300"
+  },
+  "002322": {
+   "name": "理工能科",
+   "refDate": "2026-12-31",
+   "trigDate": "2026-12-31",
+   "refPrice": 13.12,
+   "expireDate": "2027-01-14",
+   "channel": "cold"
+  },
+  "300453": {
+   "name": "三鑫医疗",
+   "refDate": "2026-12-31",
+   "trigDate": "2026-12-31",
+   "refPrice": 9.45,
+   "expireDate": "2027-01-14",
+   "channel": "cold"
+  },
+  "603194": {
+   "name": "中力股份",
+   "refDate": "2026-12-31",
+   "trigDate": "2026-12-31",
+   "refPrice": 35.05,
+   "expireDate": "2027-01-14",
+   "channel": "cold"
+  },
+  "600845": {
+   "name": "宝信软件",
+   "refDate": "2026-12-31",
+   "trigDate": "2026-12-31",
+   "refPrice": 20.34,
+   "expireDate": "2027-01-14",
+   "channel": "hs300"
+  },
+  "601111": {
+   "name": "中国国航",
+   "refDate": "2026-12-31",
+   "trigDate": "2026-12-31",
+   "refPrice": 6.05,
+   "expireDate": "2027-01-14",
    "channel": "hs300"
   }
  },
