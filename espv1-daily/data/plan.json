@@ -1,8 +1,8 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2027-01-01T00:40:05+08:00",
- "elapsedSec": 1042.7,
+ "generatedAt": "2027-01-01T05:29:55+08:00",
+ "elapsedSec": 812.1,
  "dataDate": "2026-12-31",
  "targetDate": "2027-01-01",
  "today": "2027-01-01",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2027-01-01 00:40:04",
+  "bjNow": "2027-01-01 05:29:55",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4605,
+  "fresh": 4607,
   "fromCache": 0,
-  "failed": 2,
+  "failed": 0,
   "poolTotal": 4607,
-  "failRate": 0.00043,
-  "level": "warn"
+  "failRate": 0.0,
+  "level": "ok"
  },
  "params": {
   "stopLossPct": 20,
@@ -374,8 +374,6 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "日线缺 2 只（停牌/退市/新股），不影响闸门主样本",
-  "取数异常：0 只退回旧缓存、2 只完全失败（共占 0.0%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
