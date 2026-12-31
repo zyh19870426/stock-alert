@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2026-12-31T22:40:49+08:00",
- "elapsedSec": 838.4,
+ "generatedAt": "2027-01-01T00:40:05+08:00",
+ "elapsedSec": 1042.7,
  "dataDate": "2026-12-31",
  "targetDate": "2027-01-01",
- "today": "2026-12-31",
+ "today": "2027-01-01",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-31 22:40:48",
+  "bjNow": "2027-01-01 00:40:04",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4607,
+  "fresh": 4605,
   "fromCache": 0,
-  "failed": 0,
+  "failed": 2,
   "poolTotal": 4607,
-  "failRate": 0.0,
-  "level": "ok"
+  "failRate": 0.00043,
+  "level": "warn"
  },
  "params": {
   "stopLossPct": 20,
@@ -359,10 +359,7 @@
     "auto": true
    }
   ],
-  "events": [
-   "卖出 002593 日上集团：2026-12-31 3.73（断板，-9.25%，持有1日）",
-   "卖出 603897 长城科技：2026-12-31 27.19（断板，+0.33%，持有1日）"
-  ],
+  "events": [],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "allocMode": "dynamic-compound",
   "initCash": 860000.0,
@@ -377,6 +374,8 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
+  "日线缺 2 只（停牌/退市/新股），不影响闸门主样本",
+  "取数异常：0 只退回旧缓存、2 只完全失败（共占 0.0%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
