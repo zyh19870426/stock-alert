@@ -97,6 +97,20 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: python assert-plan-new.py
 
+      # ★2026-12-31 新增：ESP 板块过滤操作清单（冲高回落卖出 + 选股 L2 板块涨停>=7 跳过顺延）
+      #   以冲高回落卖出版本为基础；选股自行算全量候选后按板块过滤顺延；账本独立 ledger-sec.json（同起点复制 ledger-new）。
+      #   板块涨停家数 = 引擎日线涨停表（主板+创业板+科创板688，含ST，不含北交）按 industry_l2.json 聚合；
+      #   科创板日线缺失时显式降级并记录 kcMissing，不静默。
+      - name: 生成板块过滤操作清单（冲高回落卖出 + 板块涨停条件）
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -o pipefail
+          python espv1_sec_independent.py --no-fetch 2>&1 | tee espv1-daily/data/plan-sec-run.log
+
+      - name: Assert 板块过滤版产出有效（规则自证 + 闸门与 ESP-V1 一致）
+        if: steps.gate.outputs.run == 'true'
+        run: python assert-plan-sec.py
+
       # ★2026-12-29 新增：回测贴合度比对（实盘账本 ledger-new.json vs 回测基准 fit-bt-ref.json）
       #   - 只读账本 + 基准，写 espv1-daily/data/fit-new.json（页面「回测贴合度」卡片直接渲染）
       #   - 账本没变时脚本自己跳写（内容除 generatedAt 外一致 → 不落盘），不会产生无意义提交
@@ -124,7 +138,7 @@ jobs:
       - name: Commit data
         if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/fit-new.json espv1-daily/data/fit.json; do
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/fit-new.json espv1-daily/data/fit.json espv1-daily/data/plan-sec.json espv1-daily/data/ledger-sec.json; do
             [ -f "$f" ] && git add -f "$f"
           done
           if git diff --cached --quiet; then echo "数据无变化（同日重跑/非交易日）"; exit 0; fi
@@ -144,7 +158,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/fit-new.json espv1-daily/data/fit.json; do
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/fit-new.json espv1-daily/data/fit.json espv1-daily/data/plan-sec.json espv1-daily/data/ledger-sec.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
           done
           echo purged
@@ -153,7 +167,7 @@ jobs:
       - name: Commit run log (only on failure)
         if: failure() && steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan-run.log espv1-daily/data/plan-new-run.log; do [ -f "$f" ] && git add -f "$f"; done
+          for f in espv1-daily/data/plan-run.log espv1-daily/data/plan-new-run.log espv1-daily/data/plan-sec-run.log; do [ -f "$f" ] && git add -f "$f"; done
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
