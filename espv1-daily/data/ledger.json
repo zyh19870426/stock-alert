@@ -1,31 +1,29 @@
 {
  "schema": 1,
- "asOf": "2026-12-30",
- "positions": [
+ "asOf": "2026-12-31",
+ "positions": [],
+ "pending": [
   {
-   "code": "002593",
-   "name": "日上集团",
-   "buyDate": "2026-12-30",
-   "buyPrice": 4.11,
-   "cost": 4.11,
-   "shares": 117100,
-   "highWater": 4.23,
-   "signalDate": "2026-12-29",
-   "auto": true
+   "code": "600131",
+   "name": "国网信通",
+   "signalDate": "2026-12-31",
+   "buyDate": "2027-01-01",
+   "limitUp": 15.22,
+   "prevClose": 13.84,
+   "amtRatio": 6.9463,
+   "amount": 664584268
   },
   {
-   "code": "603897",
-   "name": "长城科技",
-   "buyDate": "2026-12-30",
-   "buyPrice": 27.1,
-   "cost": 27.1,
-   "shares": 17700,
-   "highWater": 27.35,
-   "signalDate": "2026-12-29",
-   "auto": true
+   "code": "000737",
+   "name": "北方铜业",
+   "signalDate": "2026-12-31",
+   "buyDate": "2027-01-01",
+   "limitUp": 10.05,
+   "prevClose": 9.14,
+   "amtRatio": 6.7169,
+   "amount": 1086452647
   }
  ],
- "pending": [],
  "closed": [
   {
    "code": "600983",
@@ -235,6 +233,34 @@
    "heldDays": 1,
    "shares": 22900,
    "pnlAmt": -3893.0,
+   "auto": true
+  },
+  {
+   "code": "002593",
+   "name": "日上集团",
+   "buyDate": "2026-12-30",
+   "sellDate": "2026-12-31",
+   "buyPrice": 4.11,
+   "sellPrice": 3.73,
+   "reason": "断板",
+   "pnlPct": -9.25,
+   "heldDays": 1,
+   "shares": 117100,
+   "pnlAmt": -44498.0,
+   "auto": true
+  },
+  {
+   "code": "603897",
+   "name": "长城科技",
+   "buyDate": "2026-12-30",
+   "sellDate": "2026-12-31",
+   "buyPrice": 27.1,
+   "sellPrice": 27.19,
+   "reason": "断板",
+   "pnlPct": 0.33,
+   "heldDays": 1,
+   "shares": 17700,
+   "pnlAmt": 1593.0,
    "auto": true
   }
  ]
