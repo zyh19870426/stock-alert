@@ -1,8 +1,8 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2027-01-01T05:35:07+08:00",
- "elapsedSec": 868.9,
+ "generatedAt": "2027-01-01T07:01:50+08:00",
+ "elapsedSec": 708.4,
  "dataDate": "2026-12-31",
  "targetDate": "2027-01-01",
  "today": "2027-01-01",
@@ -14,7 +14,7 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2027-01-01 05:35:07",
+  "bjNow": "2027-01-01 07:01:49",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
