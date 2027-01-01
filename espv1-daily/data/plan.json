@@ -1,8 +1,8 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2027-01-01T15:56:29+08:00",
- "elapsedSec": 708.4,
+ "generatedAt": "2027-01-01T21:06:10+08:00",
+ "elapsedSec": 783.5,
  "dataDate": "2026-12-31",
  "targetDate": "2027-01-01",
  "today": "2027-01-01",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2027-01-01 07:01:49",
+  "bjNow": "2027-01-01 21:06:10",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4607,
+  "fresh": 4606,
   "fromCache": 0,
-  "failed": 0,
+  "failed": 1,
   "poolTotal": 4607,
-  "failRate": 0.0,
-  "level": "ok"
+  "failRate": 0.00022,
+  "level": "warn"
  },
  "params": {
   "stopLossPct": 20,
@@ -58,7 +58,42 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [],
+ "candidates": [
+  {
+   "code": "600131",
+   "sym": "sh600131",
+   "name": "国网信通",
+   "amtRatio": 6.9463,
+   "amount": 664584268,
+   "amountYi": 6.65,
+   "lbc": 1,
+   "close": 15.22,
+   "prevClose": 13.84,
+   "limitUp": 15.22,
+   "limitDown": 12.46,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  },
+  {
+   "code": "000737",
+   "sym": "sz000737",
+   "name": "北方铜业",
+   "amtRatio": 6.7169,
+   "amount": 1086452647,
+   "amountYi": 10.86,
+   "lbc": 1,
+   "close": 10.05,
+   "prevClose": 9.14,
+   "limitUp": 10.05,
+   "limitDown": 8.23,
+   "limitPct": 10.0,
+   "jigou": false,
+   "nameHasST": false,
+   "limitUpIf5": null
+  }
+ ],
  "positions": [],
  "ledger": {
   "asOf": "2026-12-31",
@@ -339,6 +374,8 @@
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
+  "日线缺 1 只（停牌/退市/新股），不影响闸门主样本",
+  "取数异常：0 只退回旧缓存、1 只完全失败（共占 0.0%）",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
@@ -347,15 +384,5 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
- },
- "pendingCleared": {
-  "at": "2027-01-01T15:56:29+08:00",
-  "date": "2027-01-01",
-  "targetDate": "2027-01-01",
-  "clearedCodes": [
-   "600131",
-   "000737"
-  ],
-  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
