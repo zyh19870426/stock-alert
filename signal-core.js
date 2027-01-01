@@ -14,28 +14,31 @@
  *  ⚠️ 定位：研究型信号 + 胜率追踪，**不是投资建议**。
  *     小样本（前几周）的胜率没有参考意义。
  *
- *  信号口径（R3 版，2026-09-17 用户新增"多头排列"前提）：
- *   止盈类（side='sell'，涨太猛先落袋）
- *     MA5_STREAK_EXIT 连续 ≥2 日 全天站上 5 日线（最低价也不触线）→ 提醒卖出
- *                    ——即用户 2026-09-17 说的「连续 2 天及以上都高于 5 日线就提醒卖出」。
- *                      与 HOT_MA5_BIAS 的区别：**不加乖离条件**，门槛更低、更常触发；
- *                      与「持仓页 5 日线标识」用的是同一套天数口径（见 ma5Streak）。
- *     ⚠️ **前提（用户 2026-09-17 追加）：必须均线多头排列 —— MA5 > MA10 > MA20 > MA30，
- *        否则这条判断整体不生效**（不触发推送，持仓页也不显示天数标识）。
- *        理由：均线纠缠/空头排列时，单日"站上 5 日线"只是噪声，不是短线偏热。
- *        实现放在 maAlign()，是这条前提的**单一真源**（规则与界面都走它）。
- *     HOT_MA5_BIAS   连续 ≥2 日 开盘&收盘都站上 5 日线，且 5 日乖离率 ≥ +6%
- *                    ——即用户说的「连续2天在5日线上」，加上乖离过大才算过热，
- *                      否则按字面会天天喊卖，与中长期持股习惯冲突
- *     NEAR_PREV_HIGH 收盘价距 60 日内前高 ≤ 2%（触及前高压力位）
- *   离场类（side='sell'，防持续阴跌）
- *     TREND_BREAK    收盘跌破 20 日线，且 20 日线自身走平或向下
- *     GRIND_DOWN     连续 10 日收在 20 日线下、20 日累计跌 ≥8%、
- *                    期间单日涨幅 >3% 的天数 ≤1（真阴跌，不是回调）
- *   介入类（side='buy'，供监控清单参考）
- *     BOTTOM_RECLAIM 超跌（距 60 日最高收盘回撤 ≥15%）后，
- *                    收盘从下方向上重新站上 20 日线
- *
+ *  信号口径（R5 版 2027-01-01：按全市场 2015-01~2026-10 · 5199 只 · 含 5 日冷却的复算逐条收紧/停用）：
+ *    全市场复算口径 = 信号日后 10 个交易日涨跌 ±2%（与 judgeOutcome 同口径），
+ *    并另算「超额」= 10 日收益 − 当日全市场等权 10 日均值（卖出规则超额越负越好）。
+ *    实证（括号内为超额 · 全市场样本 · 训练<2022/验证≥2022）：
+ *      止盈类（side='sell'）
+ *        MA5_STREAK_EXIT 连续 ≥2 日全天站上 5 日线 + 多头排列（R5 未加乖离门槛：−0.53%、12/12 年负；
+ *                        实测加"乖离≥8%"能到 −1.27%，但那样就完全被 HOT_MA5_BIAS 包含 → 保留低门槛档）
+ *        HOT_MA5_BIAS    连续 ≥2 日开&收站上 5 日线 + 乖离 ≥6% + **多头排列**（R5 加）
+ *                        → 旧版无多头排列：+0.39%（方向反，靠 2015-2017 小票泡沫撑着）；加后 −1.38%（−1.30/−1.48）
+ *        NEAR_PREV_HIGH  收盘距 60 日内前高 ≤2% + **多头排列**（R5 加）→ 旧 −0.51% → 新 −0.75%（−0.80/−0.69）
+ *      离场类（side='sell'）
+ *        TREND_BREAK     收盘跌破 20 日线、20 日线走平/向下 + **仍在中期上升趋势（MA20>MA60 且收盘>MA60）**（R5 加）
+ *                        → 旧版全体 +0.22%（无效）；加条件后 −0.51%（−0.71/−0.32），样本量 99.6 万 → 15.4 万（少 85% 噪音）
+ *        GRIND_DOWN      ★ R5 停用：连续 10 日收在 20 日线下 + 跌 ≥8% + 无反弹 → 超额 **+0.99%**（12/12 年为正），
+ *                        且越深跌超额越高（10 日跌 ≥25% 的子集 +8.35%）—— 它筛出的是超跌反弹候选，当卖出信号方向反了。
+ *      介入类（side='buy'）
+ *        BOTTOM_RECLAIM  超跌（R5：距 60 日最高收盘回撤 ≥25%，原 15%）后重新站上 20 日线 + 量能未萎缩
+ *                        → 旧 −15% 门槛超额 +0.09%（无优势）；收到 −25% 后 +0.45%（+0.21/+0.72，样本 2.4 万）
+ *                        ⚠️ 仍是弱信号（只作观察提示，不是买入指令）。
+ *    ⚠️ 全市场复算不含已退市股票（存活偏差 → 超跌反弹类读数偏乐观），且卖出规则的"超额为负"是统计平均，
+ *       不是保证；样本/时点变了结论会变，按版本号分开统计才能知道改完到底有没有变好。
+ *    ⚠️ 原"连续站上 5 日线"两个规则的前提（2026-09-17 用户）：必须均线多头排列（MA5>MA10>MA20>MA30）。
+ *       R5 起 HOT_MA5_BIAS 与 NEAR_PREV_HIGH 也统一走 maAlign（此前只有 MA5_STREAK_EXIT 走），
+ *       实现仍是 maAlign() 单一真源。
+ *       ⚠️ 注意 ma5Streak() 是持仓页状态标识（1 天也标、不要求乖离），本轮未动。
  *  胜负判定（judgeOutcome）
  *     卖出/离场信号：10 个交易日后收盘 ≤ 信号日收盘 × (1 − 2%) → 胜
  *     介入信号：    10 个交易日后收盘 ≥ 信号日收盘 × (1 + 2%) → 胜
@@ -54,25 +57,22 @@
      改规则/参数必须升版本：判断口径变了，新旧胜负混在一起统计就白改了。
      ⚠️ 这个"分开统计"不是自动的 —— 调用 winrateStats 时必须显式传 { onlyVersion: RULE_VERSION }，
      忘了传就等于全量混算（2026-09-17 发现过这个缺口，别再踩）。 */
-  var RULE_VERSION = 'R4';
+  var RULE_VERSION = 'R5';
 
   /* ---------------- 参数（集中在这一处，改参数必须同时升 RULE_VERSION） ---------------- */
   var P = {
     biasMa: 5,             // 乖离率用的均线
     biasHoldDays: 2,       // 连续 ≥2 日开盘&收盘都站上该均线
     biasThreshold: 0.06,   // 5 日乖离率 ≥ +6% 视为短线过热
-    ma5ExitDays: 2,        // 离场提醒：连续 ≥2 日开盘&收盘都站上 5 日线（用户 2026-09-17 指定，不加乖离条件）
+    ma5ExitDays: 2,        // 离场提醒：连续 ≥2 日全天站上 5 日线（用户 2026-09-17 指定）
     alignMas: [5, 10, 20, 30],  // ★ 多头排列要逐级比较的均线：MA5 > MA10 > MA20 > MA30（用户 2026-09-17 指定的前提）
     trendMa: 20,           // 趋势线
     trendMaSlope: 5,       // 用 5 根前的 20 日线判断走向
-    grindDays: 10,         // 阴跌：连续收在趋势线下方的天数
-    grindDrop: -0.08,      // 阴跌：区间累计跌幅下限
-    grindUpDays: 1,        // 阴跌：期间单日涨幅 >3% 的天数上限
     prevHighLookback: 60,  // 前高压力位回看窗口
     prevHighGap: 0.02,     // 距前高 ≤2% 视为"接近压力位"
     prevHighCap: 0.05,     // 但已有效突破前高 5% 以上就不再提示
     reclaimMa: 20,         // 介入：重新站上的均线
-    reclaimDrawdown: -0.15,// 介入：距 60 日最高收盘的回撤下限（超跌）
+    reclaimDrawdown: -0.25,// ★ R5：介入超跌门槛（距 60 日最高收盘回撤 ≥25%；原 −15% 无优势）
     reclaimVolRatio: 1.1,  // 介入：当日量 / 5 日均量 ≥1.1（放量确认）
     cooldownDays: 5,       // 同一 (code, rule) 在 5 个交易日内不重复发
     winDays: 10,           // 胜率判定：10 个交易日后
@@ -204,6 +204,11 @@
     var st = ma5Streak(bars, i);
     var need = P.ma5ExitDays;
     if (!(st.days >= need)) return null;
+    /* ★ 为什么 R5 没给它加"乖离 ≥8%"门槛（虽然实测能到 −1.27%）：
+       一旦加了，它的条件（多头排列 + 连续 2 日全天站上 5 日线 + 乖离≥8%）就**完全包含于**
+       HOT_MA5_BIAS（多头排列 + 连续 2 日开收站上 + 乖离≥6%）—— 后者变成"多一条"，
+       这条规则就没存在意义了。保持"不加乖离"= 承接口径里门槛更低的那一档（全市场超额 −0.53%，
+       12/12 年为负，方向已正确）。 */
     return {
       rule: 'MA5_STREAK_EXIT', side: 'sell',
       title: '连续站上 5 日线',
@@ -218,6 +223,9 @@
    *  即第 k 天跟 maAt(bars, k, 5) 比，不是拿今天的均线去套历史。 */
   function rHotMa5Bias(bars, i, ind) {
     if (!isFinite(ind.ma5) || !isFinite(ind.bias5)) return null;
+    /* ★ R5：补「均线多头排列」前提。不加时全市场超额 +0.39%（方向反了，靠 2015-2017 小票泡沫撑着）；
+       加后 −1.38%（训练 −1.30 / 验证 −1.48），相对胜率 50.4% → 56.1%。 */
+    if (!maAlign(bars, i).ok) return null;
     var need = P.biasHoldDays;
     if (i < need - 1) return null;
     for (var k = i - need + 1; k <= i; k++) {
@@ -238,6 +246,8 @@
   function rNearPrevHigh(bars, i, ind) {
     var ph = ind.prevHigh;
     if (!isFinite(ph) || !(ph > 0)) return null;
+    /* ★ R5：上升趋势中触及前高才是压力。全市场超额 旧 −0.51% → 加多头排列后 −0.75%（−0.80/−0.69）。 */
+    if (!maAlign(bars, i).ok) return null;
     var c = bars[i].c;
     var lo = ph * (1 - P.prevHighGap), hi = ph * (1 + P.prevHighCap);
     if (!(c >= lo && c <= hi)) return null;
@@ -251,42 +261,27 @@
 
   /** 离场类：跌破 20 日线且趋势线走平向下 */
   function rTrendBreak(bars, i, ind) {
-    if (!isFinite(ind.ma20)) return null;
+    if (!isFinite(ind.ma20) || !isFinite(ind.ma60)) return null;
     if (!(bars[i].c < ind.ma20)) return null;
     var flat = !isFinite(ind.ma20Prev) || ind.ma20 <= ind.ma20Prev;
     if (!flat) return null;
+    /* ★ R5：只在「中期仍是上升趋势」时才把跌破 20 日线当离场 —— MA20 > MA60 且收盘仍在 MA60 上方。
+       全市场复算：旧版全体超额 +0.22%（无效，- 下跌趋势里的破位反而是超跌反弹）；加条件后 −0.51%
+       （训练 −0.71 / 验证 −0.32），信号量 99.6 万 → 15.4 万（少 85% 噪音）。 */
+    if (!(ind.ma20 > ind.ma60 && bars[i].c > ind.ma60)) return null;
     return {
       rule: 'TREND_BREAK', side: 'sell',
       title: '跌破 20 日线',
-      detail: '收盘 ' + bars[i].c.toFixed(2) + ' 已在 20 日线 ' + ind.ma20.toFixed(2) + ' 下方，20 日线走平向下，趋势转弱',
+      detail: '收盘 ' + bars[i].c.toFixed(2) + ' 已跌破 20 日线 ' + ind.ma20.toFixed(2) +
+        '（仍在 60 日线 ' + ind.ma60.toFixed(2) + ' 上方、中期趋势未破），20 日线走平或向下，短线转弱',
       price: bars[i].c, at: bars[i].d
     };
   }
 
-  /** 离场类：持续阴跌（不是回调）——用户点名要杜绝的情况 */
-  function rGrindDown(bars, i, ind) {
-    var n = P.grindDays;
-    if (i < n) return null;
-    for (var k = i - n + 1; k <= i; k++) {
-      var m = maAt(bars, k, P.trendMa);
-      if (!isFinite(m) || !(bars[k].c < m)) return null;   // 期间每一天都得在趋势线下方
-    }
-    var base = bars[i - n].c;
-    var ret = base > 0 ? bars[i].c / base - 1 : NaN;
-    if (!isFinite(ret) || !(ret <= P.grindDrop)) return null;
-    var strongUp = 0;
-    for (k = i - n + 1; k <= i; k++) {
-      var prev = bars[k - 1].c;
-      if (prev > 0 && bars[k].c / prev - 1 > 0.03) strongUp++;
-    }
-    if (strongUp > P.grindUpDays) return null;
-    return {
-      rule: 'GRIND_DOWN', side: 'sell',
-      title: '持续阴跌',
-      detail: '连续 ' + n + ' 日收在 20 日线下方，区间累计 ' + Math.round(ret * 1000) / 10 + '%，且没有像样的反弹——下跌趋势中，别用"长期持有"安慰自己',
-      price: bars[i].c, at: bars[i].d
-    };
-  }
+  /* ★ R5 停用 GRIND_DOWN（原「连续 10 日收在 20 日线下 + 跌 ≥8% + 无反弹」）：
+     全市场复算超额 +0.99%（12/12 年为正，越深跌越正：10 日跌 ≥25% 子集 +8.35%），
+     它筛出来的是**超跌反弹候选**，当卖出信号方向反了 —— 用户原意是"杜绝阴跌"，
+     数据说阴跌之后多数是反弹。函数与其参数已删除；archive 里的旧 R1~R4 信号仍可查。 */
 
   /** 介入类：超跌后重新站上 20 日线（供监控清单参考，不是买入指令） */
   function rBottomReclaim(bars, i, ind) {
@@ -307,7 +302,7 @@
     };
   }
 
-  var RULES = [rMa5StreakExit, rHotMa5Bias, rNearPrevHigh, rTrendBreak, rGrindDown, rBottomReclaim];
+  var RULES = [rMa5StreakExit, rHotMa5Bias, rNearPrevHigh, rTrendBreak, rBottomReclaim];
 
   /**
    * 对某只股票的最后一根（或指定根）K 线跑全部规则。
@@ -462,7 +457,7 @@
    *
    *  与 rHotMa5Bias（HOT_MA5_BIAS 信号）的区别，别混：
    *    · rHotMa5Bias 是**云端推送用的过热信号**，额外要求 5 日乖离 ≥ +6%，
-   *      门槛高、不常触发，用于"涨太猛了先落袋"。**该规则不受多头排列限制**（它自带乖离门槛）。
+   *      门槛高、不常触发，用于"涨太猛了先落袋"。R5 起也必须多头排列（与 MA5_STREAK_EXIT 同一前提）。
    *    · ma5Streak 是**持仓页的状态标识**，只看天数、不加乖离条件，
    *      用于每天都能看到"这只票在 5 日线上站了几天"。
    *
