@@ -1,7 +1,7 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2027-01-01T07:01:50+08:00",
+ "generatedAt": "2027-01-01T15:56:29+08:00",
  "elapsedSec": 708.4,
  "dataDate": "2026-12-31",
  "targetDate": "2027-01-01",
@@ -58,42 +58,7 @@
   "regThr": 0.25,
   "regHit": false
  },
- "candidates": [
-  {
-   "code": "600131",
-   "sym": "sh600131",
-   "name": "国网信通",
-   "amtRatio": 6.9463,
-   "amount": 664584268,
-   "amountYi": 6.65,
-   "lbc": 1,
-   "close": 15.22,
-   "prevClose": 13.84,
-   "limitUp": 15.22,
-   "limitDown": 12.46,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  },
-  {
-   "code": "000737",
-   "sym": "sz000737",
-   "name": "北方铜业",
-   "amtRatio": 6.7169,
-   "amount": 1086452647,
-   "amountYi": 10.86,
-   "lbc": 1,
-   "close": 10.05,
-   "prevClose": 9.14,
-   "limitUp": 10.05,
-   "limitDown": 8.23,
-   "limitPct": 10.0,
-   "jigou": false,
-   "nameHasST": false,
-   "limitUpIf5": null
-  }
- ],
+ "candidates": [],
  "positions": [],
  "ledger": {
   "asOf": "2026-12-31",
@@ -382,5 +347,15 @@
   "exit": "断板即出；持有满 20 日卖出",
   "gate": "主板炸板率10日均≥43% 且 首板5日溢价(10日窗)≤-0.8% 且连续5日 → 次日不开新仓",
   "pick": "首板(lbc=1) + 剔除ST/退市 + 量比1.5~10.0 + 成交额≥5000万 + 剔除机构票 + 创业板≤1只"
+ },
+ "pendingCleared": {
+  "at": "2027-01-01T15:56:29+08:00",
+  "date": "2027-01-01",
+  "targetDate": "2027-01-01",
+  "clearedCodes": [
+   "600131",
+   "000737"
+  ],
+  "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选"
  }
 }
