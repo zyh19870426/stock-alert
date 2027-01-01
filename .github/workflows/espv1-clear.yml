@@ -36,7 +36,7 @@ jobs:
         id: clear
         run: |
           python espv1_clear_pending.py
-          if git diff --quiet -- espv1-daily/data/plan.json; then
+          if git diff --quiet -- espv1-daily/data/plan.json espv1-daily/data/plan-new.json espv1-daily/data/plan-sec.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -45,7 +45,7 @@ jobs:
       - name: Commit data
         if: steps.clear.outputs.changed == 'true'
         run: |
-          git add -f espv1-daily/data/plan.json
+          git add -f espv1-daily/data/plan.json espv1-daily/data/plan-new.json espv1-daily/data/plan-sec.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: espv1 clear pending $(date +%Y-%m-%d) [skip ci]"
@@ -62,5 +62,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: steps.clear.outputs.changed == 'true'
         run: |
-          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/plan.json" || true
+          for f in plan.json plan-new.json plan-sec.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/$f" || true
+          done
           echo purged

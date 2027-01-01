@@ -322,7 +322,7 @@ def main():
 
     today_str = dates[-1]
     last_d = datetime.date.fromisoformat(today_str)
-    target = E.next_trade_date(last_d) or last_d
+    target = E.next_trade_date(last_d)
     target_str = target.isoformat()
 
     log("[3/6] 涨停表 + 派生因子 + 闸门…")

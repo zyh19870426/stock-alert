@@ -31,13 +31,15 @@ import datetime
 import json
 import os
 import sys
+import trade_calendar as TC
 
 
 KINDS = {
     "espv1": {"plan": "espv1-daily/data/plan.json", "stamp": "espv1-daily/data/plan-stamp.json",
               "schema": 2, "window": "1840", "name": "ESP-V1",
               # ★2026-12-27：ESP 新版清单必须与 ESP-V1 同日同步产出（两页同数据更新）
-              "new_plan": "espv1-daily/data/plan-new.json"},
+              "new_plan": "espv1-daily/data/plan-new.json",
+              "sec_plan": "espv1-daily/data/plan-sec.json"},
     "cv4":   {"plan": "cv4-daily/data/plan.json",   "stamp": "cv4-daily/data/plan-stamp.json",
               "schema": 3, "window": "1505", "name": "CV4"},
 }
@@ -59,13 +61,7 @@ def latest_closed_day(now):
       12-12（周六）那次空清单覆盖正确清单，入口也正是这条判据失灵。
     所以判据改成「stamp.dataDate 是否已是最新收盘日」。
     """
-    d = now.date()
-    if d.weekday() < 5 and now.strftime("%H%M") >= CLOSE_HM:
-        return d
-    d -= datetime.timedelta(days=1)
-    while d.weekday() >= 5:
-        d -= datetime.timedelta(days=1)
-    return d
+    return TC.latest_closed_day(now)
 
 
 def _load(fp):
@@ -75,19 +71,24 @@ def _load(fp):
         return None
 
 
-def write_stamp(cfg):
+def write_stamp(cfg, ok=True):
     plan = _load(cfg["plan"]) or {}
     today = datetime.date.today().isoformat()
     old = _load(cfg["stamp"]) or {}
     attempts = int(old.get("attempts") or 0) + 1 if old.get("date") == today else 1
-    dd = plan.get("dataDate")
-    if cfg.get("new_plan"):
-        # 新版清单必须与 ESP-V1 同日：任一落后则 stamp 记落后的 dataDate，下一轮会继续补跑
-        np = _load(cfg["new_plan"])
-        nd = (np or {}).get("dataDate")
-        if not nd or str(nd) != str(dd):
-            dd = nd or ""
+    # ★2027-01-01 修：stamp.dataDate 只代表 V1 自身数据日，不再被未同步的 plan-new 拉低；
+    #   三份清单是否同步由 decide 里的 newDataDate/secDataDate 检查独立把关。
+    if ok:
+        dd = plan.get("dataDate")
+        nd = (_load(cfg["new_plan"]) or {}).get("dataDate") if cfg.get("new_plan") else None
+        sd = (_load(cfg["sec_plan"]) or {}).get("dataDate") if cfg.get("sec_plan") else None
+    else:
+        # 失败尝试只累加 attempts，绝不推进 dataDate，防止引擎写出半截文件后体检失败却被当成成功
+        dd = old.get("dataDate")
+        nd = old.get("newDataDate")
+        sd = old.get("secDataDate")
     st = {"date": today, "dataDate": dd,
+          "newDataDate": nd, "secDataDate": sd,
           "generatedAt": plan.get("generatedAt"), "attempts": attempts,
           "at": datetime.datetime.now().isoformat(timespec="seconds")}
     os.makedirs(os.path.dirname(cfg["stamp"]), exist_ok=True)
@@ -101,14 +102,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kind", required=True, choices=sorted(KINDS))
     ap.add_argument("--force", action="store_true", help="忽略时点/已生成判断，强制复算")
-    ap.add_argument("--stamp", action="store_true", help="记录本次尝试（复算成功后调用）")
+    ap.add_argument("--stamp", action="store_true", help="记录本次尝试（默认仅记次数，需配合 --ok 才推进 dataDate）")
+    ap.add_argument("--ok", action="store_true", help="与 --stamp 连用：表示复算+体检全部通过")
     ap.add_argument("--decide", action="store_true",
                     help="只往 stdout 打一行 RUN / SKIP（供寄生兜底 workflow 判断），不写 GITHUB_OUTPUT")
     args = ap.parse_args()
 
     cfg = KINDS[args.kind]
     if args.stamp:
-        return write_stamp(cfg)
+        return write_stamp(cfg, ok=args.ok)
 
     now = datetime.datetime.now()                 # 时区由 workflow 的 TZ=Asia/Shanghai 决定
     today = now.date().isoformat()
@@ -136,18 +138,24 @@ def main():
         #   就一直重试，不再用 attempts 上限提前停手（原来 22:00 才放开、等日终兜底）。
         #   CV4 维持原口径（22:00 起），不做联动改动。
         retry_from = cfg["window"] if args.kind == "espv1" else EOD_HM
-        eod_ok = (hm >= retry_from and now.weekday() < 5)
+        eod_ok = (hm >= retry_from and TC.is_trade_date(now.date()))
         if not dawn_ok and hm < cfg["window"]:
             reason = "未到 %s 窗口（现在 %s）" % (cfg["window"], now.strftime("%H:%M"))
         else:
             st = _load(cfg["stamp"]) or {}
             lc = latest_closed_day(now).isoformat()
             _new_ok = True
-            if cfg.get("new_plan") and str(st.get("dataDate")) == lc:
-                _nj = _load(cfg["new_plan"])
-                _new_ok = bool(_nj and str(_nj.get("dataDate")) == lc)
-                if not _new_ok:
-                    print("[gate] stamp 最新但新版 plan-new 未同步 → 需要补跑")
+            if str(st.get("dataDate")) == lc:
+                if cfg.get("new_plan"):
+                    _nj = _load(cfg["new_plan"])
+                    _new_ok = bool(_nj and str(_nj.get("dataDate")) == lc)
+                    if not _new_ok:
+                        print("[gate] stamp 最新但新版 plan-new 未同步 → 需要补跑")
+                if _new_ok and cfg.get("sec_plan"):
+                    _sj = _load(cfg["sec_plan"])
+                    if not (_sj and str(_sj.get("dataDate")) == lc):
+                        _new_ok = False
+                        print("[gate] stamp 最新但板块版 plan-sec 未同步 → 需要补跑")
             if str(st.get("dataDate")) == lc and _new_ok:
                 reason = "已是最新收盘日清单（stamp dataDate=%s）" % lc
             elif st.get("date") == today and int(st.get("attempts") or 0) >= MAX_ATTEMPTS \
@@ -163,7 +171,13 @@ def main():
                 elif j is not None and str(j.get("dataDate")) == lc \
                         and str(j.get("generatedAt") or "")[:10] >= lc:
                     _nj2 = _load(cfg.get("new_plan")) if cfg.get("new_plan") else None
-                    if cfg.get("new_plan") and not (_nj2 and str(_nj2.get("dataDate")) == lc
+                    _sj2 = _load(cfg.get("sec_plan")) if cfg.get("sec_plan") else None
+                    _sec_ok2 = (not cfg.get("sec_plan")) or bool(_sj2 and str(_sj2.get("dataDate")) == lc
+                                                                and str(_sj2.get("generatedAt") or "")[:10] >= lc)
+                    if not _sec_ok2:
+                        reason = None
+                        print("[gate] plan 已最新但板块版 plan-sec 未同步 → 需要补跑")
+                    elif cfg.get("new_plan") and not (_nj2 and str(_nj2.get("dataDate")) == lc
                                                     and str(_nj2.get("generatedAt") or "")[:10] >= lc):
                         print("[gate] plan 已最新但新版 plan-new 未同步（dataDate=%s）→ 需要补跑"
                               % ((_nj2 or {}).get("dataDate")))

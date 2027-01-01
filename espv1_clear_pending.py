@@ -1,21 +1,28 @@
 # -*- coding: utf-8 -*-
-"""09:30 后清理待买（2026-12-17 用户定案）
-================================================
-规则：待买里的票，交易日早上 09:30 开盘后，无论当天是否有买入坑位，都要把待买清理掉，
+"""09:30 后清理待买（2026-12-17 用户定案；2027-01-01 节假日与非交易日保护升级）
+================================================================
+规则：待买里的票，**真实交易日**早上 09:30 开盘后，无论当天是否有买入坑位，都要把待买清理掉，
 等 18:40 后收盘重新选股的结果覆盖显示。
 
-实现：只清展示用的 plan.json -> candidates（页面「待买」读它），写入 pendingCleared 标记；
-      **不动 ledger.pending** —— 账本日终滚入买入仍需要它，清掉会让账本漏买。
-      ★2026-12-27：同步清理 ESP 新版 plan-new.json 的 candidates（两页同一时点清待买）。
-幂等：candidates 已空 / targetDate 已是明天（收盘后新清单）/ 非交易日 / 未到 09:30 → 直接退出。
+实现：只清展示用的 plan.json / plan-new.json / plan-sec.json -> candidates（页面「待买」读它），
+      写入 pendingCleared 标记；**不动 ledger.pending** —— 账本日终滚入买入仍需要它。
+幂等与防误清护栏（三道同时满足才清）：
+  ① 今天是真实交易日（trade_calendar：静态周末/节假日表 + 腾讯行情时间戳核验）；节假日一律不清；
+  ② 当前北京时间 >= 09:30；
+  ③ 清单 targetDate == 今天（只清「今天开盘买入的这一批」；targetDate 在未来或过期的清单一律保留）。
 """
 import datetime
 import io
 import json
 import os
 import sys
+import trade_calendar as TC
 
-PLANS = ["espv1-daily/data/plan.json", "espv1-daily/data/plan-new.json"]
+PLANS = [
+    "espv1-daily/data/plan.json",
+    "espv1-daily/data/plan-new.json",
+    "espv1-daily/data/plan-sec.json",
+]
 BJ = datetime.timezone(datetime.timedelta(hours=8))
 
 
@@ -36,6 +43,9 @@ def clear_one(PLAN, today, td, hm):
     if not cands:
         print("[clear] %s candidates 已为空（targetDate=%s）→ 无需清理" % (PLAN, td))
         return 0
+    if not td or td != today:
+        print("[clear] %s targetDate=%s ≠ 今天 %s（非今日批次）→ 保留不清" % (PLAN, td, today))
+        return 0
     codes = [c.get("code") for c in cands]
     j["candidates"] = []
     j["pendingCleared"] = {
@@ -43,7 +53,7 @@ def clear_one(PLAN, today, td, hm):
         "date": today,
         "targetDate": td,
         "clearedCodes": codes,
-        "reason": "09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选",
+        "reason": "真实交易日 09:30 开盘后待买清理（无论当天是否有买入坑位），等 18:40 后收盘重选",
     }
     j["generatedAt"] = datetime.datetime.now(BJ).isoformat(timespec="seconds")
     with io.open(PLAN, "w", encoding="utf-8", newline="\n") as f:
@@ -53,28 +63,29 @@ def clear_one(PLAN, today, td, hm):
     return 0
 
 
-def main():
-    now = now_bj()
+def main(now=None):
+    now = now or now_bj()
     today = now.date().isoformat()
     hm = now.strftime("%H%M")
-    if now.weekday() >= 5 or hm < "0930":
-        print("[clear] 非交易日或未到 09:30（北京 %s %s）→ 跳过" % (today, hm))
+    open_ok, why = TC.exchange_open_today(now)
+    if not open_ok:
+        print("[clear] 今天非真实交易日（北京 %s %s，%s）→ 跳过" % (today, hm, why))
+        return 0
+    if hm < "0930":
+        print("[clear] 未到 09:30（北京 %s %s）→ 跳过" % (today, hm))
         return 0
     rc = 0
     for PLAN in PLANS:
-        if not os.path.exists(PLAN):
-            print("[clear] 无 %s → 跳过" % PLAN)
-            continue
         try:
-            j = json.load(io.open(PLAN, encoding="utf-8"))
+            j = json.load(io.open(PLAN, encoding="utf-8")) if os.path.exists(PLAN) else None
         except Exception as e:
             print("::error::读不到 %s: %r" % (PLAN, e))
             rc = 1
             continue
-        td = str(j.get("targetDate") or "")
-        if td and td > today:
-            print("[clear] %s 清单目标日 %s > 今天 %s（已是收盘后新清单）→ 跳过" % (PLAN, td, today))
+        if j is None:
+            print("[clear] 无 %s → 跳过" % PLAN)
             continue
+        td = str(j.get("targetDate") or "")
         if clear_one(PLAN, today, td, hm):
             rc = 1
     return rc

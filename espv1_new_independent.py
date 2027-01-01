@@ -169,6 +169,7 @@ def roll_ledger_new(led, cand_out, dates, stocks, N, today_str, target_str, init
     """
     events = []
     buy_date = today_str
+    E.sanitize_pending(led, events)
 
     # ---- 1) 买入：上次 pending 中 buyDate <= 数据日的 ----
     still_pending = []
@@ -207,6 +208,11 @@ def roll_ledger_new(led, cand_out, dates, stocks, N, today_str, target_str, init
             continue
         s = stocks.get(b["code"])
         ti = date_idx(dates, bd)
+        # ★必须精确落在买入日 bar 上，严禁回退取上一交易日开盘价
+        if ti is None or ti >= len(dates) or dates[ti] != bd:
+            events.append("%s 买入日 %s 不在行情交易日序列，保留待买（不回退取价）" % (b["code"], bd))
+            still_pending.append(b)
+            continue
         op = None
         if s and ti is not None and ti < len(s["o"]) and s["has"][ti]:
             op = s["o"][ti]
@@ -531,7 +537,7 @@ def main():
 
     today_str = dates[-1]
     last_d = datetime.date.fromisoformat(today_str)
-    target = E.next_trade_date(last_d) or last_d
+    target = E.next_trade_date(last_d)
     target_str = target.isoformat()
 
     # ---------- 共用 ESP-V1 的选股/闸门/环境：优先复用同日 plan.json（保证严格同步） ----------

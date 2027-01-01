@@ -40,6 +40,7 @@ import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+import trade_calendar as TC
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -630,34 +631,49 @@ def norm_sym(code):
 
 
 def weekdays_between(a, b):
-    """a/b 可为 date 或 'YYYY-MM-DD' 字符串。"""
-    if isinstance(a, str):
-        try:
-            a = datetime.date.fromisoformat(a)
-        except Exception:
-            return None
-    if isinstance(b, str):
-        try:
-            b = datetime.date.fromisoformat(b)
-        except Exception:
-            return None
-    if not a or not b:
-        return None
-    n, d = 0, a
-    while d < b:
-        d += datetime.timedelta(days=1)
-        if d.weekday() < 5:
-            n += 1
-    return n
+    """持有天数口径（保持函数名兼容各调用方）：只数 (a, b] 内的真实交易日，剔除周末与法定节假日。"""
+    return TC.trade_days_between(a, b)
 
 
 def next_trade_date(d):
-    x = d
-    for _ in range(10):
-        x += datetime.timedelta(days=1)
-        if x.weekday() < 5:
-            return x
-    return None
+    """严格晚于 d 的下一真实交易日（跳过周末 + 交易所休市节假日）。"""
+    return TC.next_trade_date(d)
+
+
+def sanitize_pending(led, events):
+    """清洗并幂等化 pending：
+    1) buyDate 落在非交易日（周末/节假日）时，按 signalDate 顺延到下一真实交易日
+       （防止旧清单把 buyDate 算成元旦 2027-01-01，进而在 1-04 触发账本时取到 12-31 开盘价）；
+    2) 按 (code, buyDate) 去重，保证迁移后同日重跑幂等。
+    """
+    raw = led.get("pending") or []
+    out, seen = [], set()
+    for b in raw:
+        bd = str(b.get("buyDate") or "")
+        sd = str(b.get("signalDate") or "")
+        if not bd or not TC.is_trade_date(bd):
+            ref = None
+            for cand in (sd, bd):
+                try:
+                    rd = datetime.date.fromisoformat(cand)
+                    ref = rd if cand == sd else (rd - datetime.timedelta(days=1))
+                    break
+                except Exception:
+                    continue
+            if ref is not None:
+                new_bd = TC.next_trade_date(ref).isoformat()
+                if new_bd != bd:
+                    events.append("非交易日 pending 修正：%s buyDate %s → %s" % (b.get("code"), bd, new_bd))
+                    b["buyDate"] = new_bd
+                    bd = new_bd
+        key = (b.get("code"), bd)
+        if bd and key in seen:
+            events.append("去除重复 pending：%s buyDate %s" % (b.get("code"), bd))
+            continue
+        seen.add(key)
+        out.append(b)
+    led["pending"] = out
+
 
 
 # ============================================================================
@@ -735,6 +751,7 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, init_cas
     """
     events = []
     buy_date = today_str
+    sanitize_pending(led, events)
 
     # ---- 1) 买入：上次 pending 中 buyDate <= 数据日的 ----
     still_pending = []
@@ -773,6 +790,12 @@ def roll_ledger(led, cand_out, dates, stocks, N, today_str, target_str, init_cas
             continue
         s = stocks.get(b["code"])
         ti = date_idx(dates, bd)
+        # ★必须精确落在买入日 bar 上：date_idx 对非交易日会回退到 <=bd 的最近交易日，
+        #   严禁拿上一交易日的开盘价冒充本买入日开盘价。
+        if ti is None or ti >= len(dates) or dates[ti] != bd:
+            events.append("%s 买入日 %s 不在行情交易日序列，保留待买（不回退取价）" % (b["code"], bd))
+            still_pending.append(b)
+            continue
         op = None
         if s and ti is not None and ti < len(s["o"]) and s["has"][ti]:
             op = s["o"][ti]
@@ -1235,7 +1258,7 @@ def main():
     today = datetime.date.today()
     # 清单目标日：末日是今天 => 下一个交易日；末日是过去 => 末日之后
     last_d = datetime.date.fromisoformat(dates[-1])
-    target = next_trade_date(last_d) or last_d
+    target = TC.next_trade_date(last_d)
 
     cand_out = []
     for b in cands:
@@ -1312,6 +1335,10 @@ def main():
         notes.append("闸门样本不足，按 fail-open 不拦")
     if gate["consecNow"] > 0:
         notes.append("闸门已连续命中 %d 个交易日（需 %d 日才停手）" % (gate["consecNow"], gate["needConsec"]))
+    if not TC.is_trade_date(today):
+        notes.append("当前为非交易日（周末/节假日休市）：清单数据日 %s，目标交易日顺延至 %s" % (today_str, target_str))
+    if target.year not in TC.COVERED_YEARS:
+        notes.append("提示：目标日超出内置休市表年份（%s），请核对 trade-calendar-extra.json / 休市表" % target.year)
     if qc.get("available"):
         gd = qc["gateDiff"]
         if gd.get("dateSame"):

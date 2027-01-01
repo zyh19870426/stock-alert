@@ -95,7 +95,8 @@ jobs:
       #   plan_gate.py --decide 只输出一行 RUN/SKIP：未到 18:40 窗口、或当天已成功复算、或
       #   已尝试 3 次仍无当日数据 → SKIP（秒退）。RUN 时才跑全市场回测并写 stamp。
       #   与 sector-fng.yml 末尾的寄生兜底互为双保险，任一被调度到即可出清单。
-      - name: Build ESP-V1 plan（收盘后，plan_gate 闸门）
+      - name: Build ESP 三清单（收盘后，plan_gate 闸门 + 统一套件）
+        id: espplan
         continue-on-error: true
         env:
           TZ: Asia/Shanghai   # plan_gate.py 用 datetime.now() 判 18:40 窗口，必须北京时区
@@ -103,15 +104,19 @@ jobs:
           python plan_gate.py --kind espv1 --decide > /tmp/esp_decide.txt 2>&1 || true
           DEC=$(grep -E '^(RUN|SKIP)$' /tmp/esp_decide.txt | tail -1)
           echo "plan_gate decide = $DEC"
-          if [ "$DEC" != "RUN" ]; then echo "-> 跳过 ESP 清单（未到窗口/今日已算/闸门拦截）"; exit 0; fi
-          echo "-> 复算 ESP-V1 操作清单（targetDate=下一交易日）"
-          python espv1_independent.py 2>&1 | tail -30
-          python plan_gate.py --kind espv1 --stamp
+          if [ "$DEC" != "RUN" ]; then echo "-> 跳过 ESP 清单（未到窗口/今日已算/节假日休市已就绪）"; exit 0; fi
+          echo "-> 统一复算 ESP 三清单（targetDate=下一真实交易日）"
+          python espv1_suite.py --stamp
 
       - name: Commit data
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json espv1-daily/data/plan.json espv1-daily/data/plan-stamp.json espv1-daily/data/ledger.json espv1-daily/data/positions.json; do [ -f "$f" ] && git add "$f"; done
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json; do [ -f "$f" ] && git add "$f"; done
+          if [ "${{ steps.espplan.outcome }}" = "success" ]; then
+            for f in espv1-daily/data/plan.json espv1-daily/data/plan-stamp.json espv1-daily/data/ledger.json espv1-daily/data/positions.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/plan-sec.json espv1-daily/data/ledger-sec.json; do [ -f "$f" ] && git add "$f"; done
+          else
+            echo "::warning::ESP 套件未成功，本轮不提交任何 ESP 清单/账本，防止半截覆盖"
+          fi
           if git diff --cached --quiet; then
             echo "数据无变化"
             exit 0
@@ -136,7 +141,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: always()
         run: |
-          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json; do
+          for f in nt-trend.json nt-sector.json nt-stamp.json espv1-daily/data/signal.json espv1-daily/data/espv1-hist.json flow-history.json espv1-daily/data/plan.json espv1-daily/data/plan-new.json espv1-daily/data/plan-sec.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
             echo "purged $f"
           done

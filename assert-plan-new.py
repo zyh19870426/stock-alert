@@ -95,13 +95,20 @@ else:
     if ph.get("dataDay") != j.get("dataDate"):
         print("::error::pullHealth.dataDay 与 dataDate 不一致")
         ok = False
-    need_held = {p.get("code") for p in (j.get("positions") or [])
-                 if p.get("code") and str(p.get("entryDate") or "") < str(j.get("dataDate") or "")}
+    # ★2027-01-01 修：pullHealth.need 是「数据日开盘前需做冲高回落判定的 T+1 仓位」，
+    #   其中当日卖出离场的不会再出现在收盘 positions 里，原断言拿收盘剩余持仓比必然误报。
+    #   正确期望 = 收盘仍持有的 T+1（entryDate < dataDate） ∪ 数据日卖出且买入日 < dataDate 的票。
+    held_t1 = {p.get("code") for p in (j.get("positions") or [])
+               if p.get("code") and str(p.get("entryDate") or "") < str(j.get("dataDate") or "")}
+    sold_today_t1 = {c.get("code") for c in (led.get("closed") or [])
+                     if c.get("code") and str(c.get("sellDate") or "") == str(j.get("dataDate") or "")
+                     and str(c.get("buyDate") or "") < str(j.get("dataDate") or "")}
+    need_held = held_t1 | sold_today_t1
     need = set(ph.get("need") or [])
     ok_codes = set(ph.get("ok") or [])
     miss_map = ph.get("missing") or {}
     if need != need_held:
-        print("::error::pullHealth.need 与 T+1 持仓不一致（need=%s 应=%s）"
+        print("::error::pullHealth.need 与开盘前 T+1 仓位不一致（need=%s 应=%s）"
               % (",".join(sorted(need)), ",".join(sorted(need_held))))
         ok = False
     unseen = need_held - (ok_codes | set(miss_map.keys()))

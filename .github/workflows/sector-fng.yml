@@ -144,21 +144,23 @@ jobs:
           python plan_gate.py --kind espv1 --decide > /tmp/esp_decide.txt 2>&1 || true
           cat /tmp/esp_decide.txt
           if ! grep -qx 'RUN' /tmp/esp_decide.txt; then echo "-> 跳过（今日已复算或未到 18:40 窗口）"; exit 0; fi
-          echo "-> 兜底复算：主 workflow 今天没跑到收盘后"
-          python espv1_independent.py 2>&1 | tail -30
-          python assert-plan.py
-          python plan_gate.py --kind espv1 --stamp
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json; do
+          echo "-> 兜底复算：主 workflow 今天没跑到收盘后（统一套件三清单同步）"
+          python espv1_suite.py --stamp 2>&1 | tail -60
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/plan-sec.json espv1-daily/data/ledger-sec.json; do
             [ -f "$f" ] && git add -f "$f"
           done
           if git diff --cached --quiet; then echo "ESP 数据无变化"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: espv1 plan (parasitic fallback) $(date +%F) [skip ci]"
+          git commit -m "chore: espv1 plan (parasitic fallback suite) $(date +%F) [skip ci]"
+          ok=0
           for i in 1 2 3; do
-            git push && break
+            if git push; then ok=1; break; fi
             git -c pull.rebase=false pull --no-rebase --no-edit -X ours origin "${GITHUB_REF_NAME}" || true
             sleep $((i*5))
           done
-          curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/plan.json" || true
+          if [ "$ok" != "1" ]; then echo "::error::ESP 兜底连续 3 次 push 失败"; exit 1; fi
+          for f in plan.json plan-new.json plan-sec.json; do
+            curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/espv1-daily/data/$f" || true
+          done
           echo "ESP 兜底完成"

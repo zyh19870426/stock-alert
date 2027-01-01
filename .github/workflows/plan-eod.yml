@@ -54,24 +54,16 @@ jobs:
             *) echo "::error::gate 输出异常（应为 RUN/SKIP）: $DEC"; exit 1 ;;
           esac
 
-      - name: 生成 ESP-V1 清单（兜底）
+      - name: 生成 ESP 三清单（兜底，统一套件 + 体检全过才记成功 stamp）
         if: steps.gate.outputs.run == 'true'
         run: |
           set -o pipefail
-          python espv1_independent.py 2>&1 | tee espv1-daily/data/plan-run.log
-
-      - name: Assert 产出有效
-        if: steps.gate.outputs.run == 'true'
-        run: python assert-plan.py
-
-      - name: 记录本次尝试
-        if: always() && steps.gate.outputs.run == 'true'
-        run: python plan_gate.py --kind espv1 --stamp
+          python espv1_suite.py --stamp 2>&1 | tee espv1-daily/data/plan-run.log
 
       - name: Commit data
         if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json; do
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-stamp.json espv1-daily/data/plan-new.json espv1-daily/data/ledger-new.json espv1-daily/data/plan-sec.json espv1-daily/data/ledger-sec.json; do
             [ -f "$f" ] && git add -f "$f"
           done
           if git diff --cached --quiet; then echo "数据无变化"; exit 0; fi
@@ -91,7 +83,7 @@ jobs:
       - name: Purge jsDelivr cache
         if: steps.gate.outputs.run == 'true'
         run: |
-          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json; do
+          for f in espv1-daily/data/plan.json espv1-daily/data/ledger.json espv1-daily/data/plan-new.json espv1-daily/data/plan-sec.json; do
             curl -sS --max-time 20 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/$f" || true
           done
           echo purged

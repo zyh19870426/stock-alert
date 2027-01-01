@@ -1,10 +1,10 @@
 {
  "schema": 2,
  "generator": "espv1_independent.py",
- "generatedAt": "2027-01-01T21:06:10+08:00",
- "elapsedSec": 783.5,
+ "generatedAt": "2027-01-01T21:35:36+08:00",
+ "elapsedSec": 11.7,
  "dataDate": "2026-12-31",
- "targetDate": "2027-01-01",
+ "targetDate": "2027-01-04",
  "today": "2027-01-01",
  "independence": {
   "kline": "sina",
@@ -14,19 +14,19 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2027-01-01 21:06:10",
+  "bjNow": "2027-01-01 21:35:36",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4606,
+  "fresh": 0,
   "fromCache": 0,
-  "failed": 1,
+  "failed": 0,
   "poolTotal": 4607,
-  "failRate": 0.00022,
-  "level": "warn"
+  "failRate": 0.0,
+  "level": "ok"
  },
  "params": {
   "stopLossPct": 20,
@@ -102,7 +102,7 @@
     "code": "600131",
     "name": "国网信通",
     "signalDate": "2026-12-31",
-    "buyDate": "2027-01-01",
+    "buyDate": "2027-01-04",
     "limitUp": 15.22,
     "prevClose": 13.84,
     "amtRatio": 6.9463,
@@ -112,7 +112,7 @@
     "code": "000737",
     "name": "北方铜业",
     "signalDate": "2026-12-31",
-    "buyDate": "2027-01-01",
+    "buyDate": "2027-01-04",
     "limitUp": 10.05,
     "prevClose": 9.14,
     "amtRatio": 6.7169,
@@ -359,7 +359,10 @@
     "auto": true
    }
   ],
-  "events": [],
+  "events": [
+   "非交易日 pending 修正：600131 buyDate 2027-01-01 → 2027-01-04",
+   "非交易日 pending 修正：000737 buyDate 2027-01-01 → 2027-01-04"
+  ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "allocMode": "dynamic-compound",
   "initCash": 860000.0,
@@ -369,13 +372,13 @@
  "qmtCompare": {
   "available": false,
   "stateMtime": null,
-  "path": "D:\\迅投极速策略交易系统交易终端华鑫证券QMT模拟\\python\\espv1_state.json",
+  "path": "D:/mywork/dec_study/cloud_fix_0101/nonexistent_qmt.json",
   "note": "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  },
  "notes": [
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
-  "日线缺 1 只（停牌/退市/新股），不影响闸门主样本",
-  "取数异常：0 只退回旧缓存、1 只完全失败（共占 0.0%）",
+  "日线缺 5 只（停牌/退市/新股），不影响闸门主样本",
+  "当前为非交易日（周末/节假日休市）：清单数据日 2026-12-31，目标交易日顺延至 2027-01-04",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {

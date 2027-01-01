@@ -1,11 +1,11 @@
 {
  "schema": 2,
  "generator": "espv1_new_independent.py",
- "generatedAt": "2026-12-30T20:26:06+08:00",
- "elapsedSec": 3.9,
- "dataDate": "2026-12-30",
- "targetDate": "2026-12-31",
- "today": "2026-12-30",
+ "generatedAt": "2027-01-01T21:35:45+08:00",
+ "elapsedSec": 8.2,
+ "dataDate": "2026-12-31",
+ "targetDate": "2027-01-04",
+ "today": "2027-01-01",
  "independence": {
   "kline": "sina",
   "quotePage": "sina(hq.sinajs.cn)",
@@ -14,17 +14,17 @@
   "qmt": "compare-only"
  },
  "lhbWindow": {
-  "bjNow": "2026-12-30 20:26:01",
+  "bjNow": "2027-01-01 21:35:36",
   "ok": true,
   "start": "18:40",
   "end": "23:59",
   "blocked": ""
  },
  "dataHealth": {
-  "fresh": 4606,
+  "fresh": 0,
   "fromCache": 0,
   "failed": 0,
-  "poolTotal": 4606,
+  "poolTotal": 4607,
   "failRate": 0.0,
   "level": "ok"
  },
@@ -47,105 +47,83 @@
   }
  },
  "gate": {
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "paused": false,
-  "zbMa": 0.4191447783608743,
-  "premLag": -0.04246168116713438,
+  "zbMa": 0.4066279711245951,
+  "premLag": -0.041125802393031284,
   "zbThr": 0.43,
   "premThr": -0.008,
   "zbMaWin": 10,
   "premMaWin": 10,
   "consecNow": 0,
   "needConsec": 5,
-  "zbRateToday": 0.4146341463414634,
-  "boardCount": 52,
-  "regToday": 0.15942028985507245,
+  "zbRateToday": 0.3069306930693069,
+  "boardCount": 75,
+  "regToday": 0.19230769230769232,
   "regThr": 0.25,
   "regHit": false
  },
  "candidates": [
   {
-   "code": "000151",
-   "sym": "sz000151",
-   "name": "中成股份",
-   "amtRatio": 7.7023,
-   "amount": 265211545,
-   "amountYi": 2.65,
+   "code": "600131",
+   "sym": "sh600131",
+   "name": "国网信通",
+   "amtRatio": 6.9463,
+   "amount": 664584268,
+   "amountYi": 6.65,
    "lbc": 1,
-   "close": 9.13,
-   "prevClose": 8.3,
-   "limitUp": 9.13,
-   "limitDown": 7.47,
+   "close": 15.22,
+   "prevClose": 13.84,
+   "limitUp": 15.22,
+   "limitDown": 12.46,
    "limitPct": 10.0,
    "jigou": false,
    "nameHasST": false,
    "limitUpIf5": null
   },
   {
-   "code": "601106",
-   "sym": "sh601106",
-   "name": "中国一重",
-   "amtRatio": 5.7223,
-   "amount": 531555553,
-   "amountYi": 5.32,
+   "code": "000737",
+   "sym": "sz000737",
+   "name": "北方铜业",
+   "amtRatio": 6.7169,
+   "amount": 1086452647,
+   "amountYi": 10.86,
    "lbc": 1,
-   "close": 2.87,
-   "prevClose": 2.61,
-   "limitUp": 2.87,
-   "limitDown": 2.35,
+   "close": 10.05,
+   "prevClose": 9.14,
+   "limitUp": 10.05,
+   "limitDown": 8.23,
    "limitPct": 10.0,
    "jigou": false,
    "nameHasST": false,
    "limitUpIf5": null
   }
  ],
- "positions": [
-  {
-   "code": "002593",
-   "sym": "sz002593",
-   "name": "日上集团",
-   "shares": 117100,
-   "cost": 4.11,
-   "costC": 411,
-   "highWater": 4.23,
-   "highWaterC": 423,
-   "entryDate": "2026-12-30",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 3.29,
-   "stopC": 329,
-   "trail": 3.38,
-   "trailC": 338,
-   "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
-  },
-  {
-   "code": "603897",
-   "sym": "sh603897",
-   "name": "长城科技",
-   "shares": 17700,
-   "cost": 27.1,
-   "costC": 2710,
-   "highWater": 27.35,
-   "highWaterC": 2735,
-   "entryDate": "2026-12-30",
-   "heldDays": 1,
-   "sellable": true,
-   "stop": 21.68,
-   "stopC": 2168,
-   "trail": 21.88,
-   "trailC": 2188,
-   "limitPct": 10.0,
-   "maxHoldDays": 20,
-   "overdue": false,
-   "source": "ledger"
-  }
- ],
+ "positions": [],
  "ledger": {
-  "asOf": "2026-12-30",
-  "pending": [],
+  "asOf": "2026-12-31",
+  "pending": [
+   {
+    "code": "600131",
+    "name": "国网信通",
+    "signalDate": "2026-12-31",
+    "buyDate": "2027-01-04",
+    "limitUp": 15.22,
+    "prevClose": 13.84,
+    "amtRatio": 6.9463,
+    "amount": 664584268
+   },
+   {
+    "code": "000737",
+    "name": "北方铜业",
+    "signalDate": "2026-12-31",
+    "buyDate": "2027-01-04",
+    "limitUp": 10.05,
+    "prevClose": 9.14,
+    "amtRatio": 6.7169,
+    "amount": 1086452647
+   }
+  ],
   "closed": [
    {
     "code": "600983",
@@ -356,30 +334,59 @@
     "shares": 22900,
     "pnlAmt": -3893.0,
     "auto": true
+   },
+   {
+    "code": "002593",
+    "name": "日上集团",
+    "buyDate": "2026-12-30",
+    "sellDate": "2026-12-31",
+    "buyPrice": 4.11,
+    "sellPrice": 3.73,
+    "reason": "断板",
+    "pnlPct": -9.25,
+    "heldDays": 1,
+    "shares": 117100,
+    "pnlAmt": -44498.0,
+    "auto": true
+   },
+   {
+    "code": "603897",
+    "name": "长城科技",
+    "buyDate": "2026-12-30",
+    "sellDate": "2026-12-31",
+    "buyPrice": 27.1,
+    "sellPrice": 27.19,
+    "reason": "断板",
+    "pnlPct": 0.33,
+    "heldDays": 1,
+    "shares": 17700,
+    "pnlAmt": 1593.0,
+    "auto": true
    }
   ],
   "events": [
-   "买入 002593 日上集团：2026-12-30 开盘 4.11 × 117100股（预算 481625.50，占 100.00%）",
-   "买入 603897 长城科技：2026-12-30 开盘 27.10 × 17700股（预算 481625.50，占 100.00%）",
-   "持仓已满 2/2 只：今晚照常选出 2 只候选，但不写入待买（不买入）"
+   "卖出 002593 日上集团：2026-12-31 3.73（断板，-9.25%，持有1日）",
+   "卖出 603897 长城科技：2026-12-31 27.19（断板，+0.33%，持有1日）"
   ],
   "buyBasis": "买入日开盘价（假设待买全部成功买入）",
   "allocMode": "dynamic-compound",
   "initCash": 860000.0,
-  "availCash": 2300.0,
+  "availCash": 920346.0,
   "budget": "可用资金 ÷ 待买只数（动态复利；容量限额除外全额买入）",
   "variant": "new-pull"
  },
  "qmtCompare": {
   "available": false,
   "stateMtime": null,
-  "path": "D:\\迅投极速策略交易系统交易终端华鑫证券QMT模拟\\python\\espv1_state.json",
+  "path": "D:/mywork/dec_study/cloud_fix_0101/nonexistent_qmt.json",
   "note": "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  },
  "notes": [
   "★新版路径：选股/闸门/环境与 ESP-V1 完全同步；账本为独立副本，同一起点、从下一笔订单起独立滚动",
   "★卖出新增「冲高回落」：T+1 起 10:30 后每 5 分钟 K 线走完判一次，当日至今最高涨幅≥7% 且 5m收盘≤最高×99% → 卖出（成交=下一根5m开盘价）；止损/回撤/跌停封死优先，断板/到期次之",
   "持仓为模拟账本推演（上次待买按买入日开盘价假设买入、逐日按规则滚动），与真实持仓/QMT 无关",
+  "日线缺 5 只（停牌/退市/新股），不影响闸门主样本",
+  "当前为非交易日（周末/节假日休市）：清单数据日 2026-12-31，目标交易日顺延至 2027-01-04",
   "QMT 状态文件不存在（QMT 没在跑），无对比对象 —— 完全独立工作"
  ],
  "caliber": {
@@ -402,9 +409,15 @@
   }
  },
  "pullHealth": {
-  "dataDay": "2026-12-30",
-  "need": [],
-  "ok": [],
+  "dataDay": "2026-12-31",
+  "need": [
+   "002593",
+   "603897"
+  ],
+  "ok": [
+   "002593",
+   "603897"
+  ],
   "missing": {}
  }
 }

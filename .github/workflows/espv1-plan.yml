@@ -73,43 +73,13 @@ jobs:
         run: |
           python plan_gate.py --kind espv1 ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.force != 'false') && '--force' || '' }}
 
-      - name: 生成当日操作清单
+      # 三清单统一套件：V1 → 新版 → 板块版 + 三体检脚本，任何一步失败整轮失败、不写半截成功 stamp
+      - name: 复算 ESP 三清单（V1 / 新版 / 板块版 + 体检）
+        id: suite
         if: steps.gate.outputs.run == 'true'
         run: |
           set -o pipefail
-          python espv1_independent.py 2>&1 | tee espv1-daily/data/plan-run.log
-
-      # 数据异常必须显式报状态（禁止静默放行）：算不出来 / 样本不全 / 大面积取数失败都红灯
-      - name: Assert 产出有效
-        if: steps.gate.outputs.run == 'true'
-        run: python assert-plan.py
-
-      # ★2026-12-27 新增：ESP 新版操作清单（含冲高回落卖出）
-      #   选股/闸门/环境复用同日 plan.json（严格同步）；账本独立 ledger-new.json（同一起点）。
-      #   5m 数据只对持仓股取新浪 5m；失败/缺失时当日不触发冲高回落并写入 pullHealth，不阻断 ESP-V1。
-      - name: 生成新版操作清单（含冲高回落卖出）
-        if: steps.gate.outputs.run == 'true'
-        run: |
-          set -o pipefail
-          python espv1_new_independent.py --no-fetch 2>&1 | tee espv1-daily/data/plan-new-run.log
-
-      - name: Assert 新版产出有效（与 ESP-V1 选股/闸门/环境一致）
-        if: steps.gate.outputs.run == 'true'
-        run: python assert-plan-new.py
-
-      # ★2026-12-31 新增：ESP 板块过滤操作清单（冲高回落卖出 + 选股 L2 板块涨停>=7 跳过顺延）
-      #   以冲高回落卖出版本为基础；选股自行算全量候选后按板块过滤顺延；账本独立 ledger-sec.json（同起点复制 ledger-new）。
-      #   板块涨停家数 = 引擎日线涨停表（主板+创业板+科创板688，含ST，不含北交）按 industry_l2.json 聚合；
-      #   科创板日线缺失时显式降级并记录 kcMissing，不静默。
-      - name: 生成板块过滤操作清单（冲高回落卖出 + 板块涨停条件）
-        if: steps.gate.outputs.run == 'true'
-        run: |
-          set -o pipefail
-          python espv1_sec_independent.py --no-fetch 2>&1 | tee espv1-daily/data/plan-sec-run.log
-
-      - name: Assert 板块过滤版产出有效（规则自证 + 闸门与 ESP-V1 一致）
-        if: steps.gate.outputs.run == 'true'
-        run: python assert-plan-sec.py
+          python espv1_suite.py 2>&1 | tee espv1-daily/data/plan-run.log
 
       # ★2026-12-29 新增：回测贴合度比对（实盘账本 ledger-new.json vs 回测基准 fit-bt-ref.json）
       #   - 只读账本 + 基准，写 espv1-daily/data/fit-new.json（页面「回测贴合度」卡片直接渲染）
@@ -131,9 +101,14 @@ jobs:
       # 记一次尝试：当天已成功（dataDate=今天）就不再重跑；失败则下一小时继续
       # ★必须 always()：引擎/断言失败时这一步也要跑，否则 attempts 永不增加，
       #   plan_gate 的「试满 3 次就停」形同虚设，坏掉的一天会每小时空跑一整夜。
-      - name: 记录本次尝试
+      - name: 记录本次尝试（成功才推进 stamp dataDate）
         if: always() && steps.gate.outputs.run == 'true'
-        run: python plan_gate.py --kind espv1 --stamp
+        run: |
+          if [ "${{ steps.suite.outcome }}" = "success" ]; then
+            python plan_gate.py --kind espv1 --stamp --ok
+          else
+            python plan_gate.py --kind espv1 --stamp
+          fi
 
       - name: Commit data
         if: steps.gate.outputs.run == 'true'
